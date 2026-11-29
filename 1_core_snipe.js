@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.1 (App WebView + VM 雙棲防封鎖＋常駐實測版)
+// @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.2 (已結標防呆鎖＋競標頁直點設標優化版)
 // @namespace    https://cards.vizlati.com/
-// @version      6.1
+// @version      6.2
 // @description  修復空編號卡死省電待命、新增90秒背景常駐與鎖屏震動實測器、簽到彈窗50ms瞬關、智慧變頻與擬真反應鎖
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
@@ -18,11 +18,11 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    if ((window.__vpCoreVer || 0) >= 6.1) {
+    if ((window.__vpCoreVer || 0) >= 6.2) {
       if (window.VP_SHOW) window.VP_SHOW();
       return;
     }
-    window.__vpCoreVer = 6.1;
+    window.__vpCoreVer = 6.2;
 
     try { localStorage.removeItem('vpro_code'); } catch (e) {}
 
@@ -710,7 +710,7 @@
       }
       return {
         app: 'CARDSVIZLATI_PRO_BACKUP',
-        ver: 6.1,
+        ver: 6.2,
         exportedAt: new Date().toISOString(),
         keysCount: Object.keys(data).length,
         storage: data
@@ -921,8 +921,22 @@
       sec.appendChild(wrap);
     }
 
+    function isAuctionEnded(id) {
+      var sid = String(id || '');
+      if (!sid) return false;
+      var exist = wl[sid], w = workers[sid], mkt = marketMap[sid], intel = intelDB.items[sid];
+      if ((exist && exist.snap) || (w && w.ended)) return true;
+      if (mkt && mkt.ended !== undefined) return Boolean(mkt.ended);
+      if (intel && intel.ended) return true;
+      return false;
+    }
+
     function openBidModal(id, nm, img, curPrice) {
       var sid = String(id), exist = wl[sid];
+      if (isAuctionEnded(sid)) {
+        showToast('🏁 此商品已結標截止，無法再設定頂標！', '#d97706');
+        return;
+      }
       var mktIt = marketMap[sid] || {};
       var cardTitle = nm || (exist && exist.nm) || mktIt.nm || (intelDB.items[sid] && intelDB.items[sid].nm) || ('商品 #' + sid);
       var baseP = curPrice || (workers[sid] && workers[sid].lp > 0 ? workers[sid].lp : 0) || mktIt.price || 0;
@@ -1016,7 +1030,11 @@
         }
         saveWl(); syncWorkers(); emit('wlChange');
         pollActiveApiForSleepers(true);
-        setMini(false); switchTab('watch'); modalBg.style.display = 'none';
+        try { if (stageIfr && stageIfr.contentDocument) injectDetailBanner(stageIfr.contentDocument); } catch (e) {}
+        modalBg.style.display = 'none';
+        if (!isMini && activeTab !== 'market' && activeTab !== 'intel') {
+          switchTab('watch');
+        }
         showToast(initAuto ? ('✅ 已鎖定頂標 $' + fmtNum(mVal) + (initPrio ? ' (⭐優先保送)' : '')) : '👁️ 已加入純看盤監控！');
       };
 
@@ -1025,6 +1043,7 @@
         var btnDel = d.createElement('button'); btnDel.className = 'vp-btn vp-btn-red'; btnDel.style.padding = '11px 12px'; btnDel.textContent = '移除';
         btnDel.onclick = function() {
           delete wl[sid]; delete waveShots[sid]; saveWl(); syncWorkers(); emit('wlChange');
+          try { if (stageIfr && stageIfr.contentDocument) injectDetailBanner(stageIfr.contentDocument); } catch (e) {}
           modalBg.style.display = 'none'; showToast('已移除該商品監控', '#475569');
         };
         foot.appendChild(btnDel);
@@ -1038,30 +1057,50 @@
       if (!doc || !doc.body) return;
       var winPath = (doc.defaultView && doc.defaultView.location) ? doc.defaultView.location.pathname : '';
       var m = winPath.match(/\/auction\/(\d+)/);
-      if (!m) return;
-      var cid = m[1];
-      var inp = Array.from(doc.querySelectorAll('input')).find(function(x) { return (x.placeholder || '').indexOf('至少') !== -1; });
-      if (!inp || !inp.parentElement) return;
       var existBtn = doc.getElementById('vp-detail-hook');
+      if (!m) {
+        if (existBtn) existBtn.remove();
+        return;
+      }
+      var cid = m[1];
+      var bTxt = doc.body.textContent || '';
+      var bidBtn = Array.from(doc.querySelectorAll('button')).find(function(b) {
+        return !b.closest('.vp-root') && b.id !== 'vp-detail-hook' && /立即出價/.test(b.textContent || '');
+      });
+      var isDetailEnded = Boolean(!bidBtn || /不在進行中|已截止/.test(bTxt) || (marketMap[cid] && marketMap[cid].ended));
+      if (isDetailEnded) {
+        if (existBtn) existBtn.remove();
+        return;
+      }
+      var inp = Array.from(doc.querySelectorAll('input')).find(function(x) {
+        return !x.closest('.vp-root') && (/至少|出價|金額/.test(x.placeholder || '') || x.type === 'number');
+      });
+      var anchorEl = inp || bidBtn;
+      if (!anchorEl || !anchorEl.parentElement) return;
       if (!existBtn) {
-        existBtn = doc.createElement('button'); existBtn.id = 'vp-detail-hook';
-        existBtn.style.cssText = 'width:100%;margin-bottom:8px;padding:8px 10px;border-radius:6px;border:0;font-size:12px;font-weight:800;cursor:pointer;text-align:center;';
-        inp.parentElement.insertBefore(existBtn, inp);
+        existBtn = doc.createElement('button');
+        existBtn.id = 'vp-detail-hook';
+        existBtn.type = 'button';
+        existBtn.style.cssText = 'width:100%;margin-bottom:8px;padding:9px 10px;border-radius:7px;border:0;font-size:12.5px;font-weight:900;cursor:pointer;text-align:center;box-shadow:0 3px 10px rgba(0,0,0,.35);';
+        anchorEl.parentElement.insertBefore(existBtn, anchorEl);
       }
       existBtn.onclick = function(e) {
-        e.preventDefault();
-        var bTxt = doc.body.innerText || '';
-        var cTitle = ((bTxt.split('分享這個')[0] || '').trim().split(NL).pop() || '').trim();
-        var cPrice = extractPrice((bTxt.split('目前價格')[1] || '').slice(0, 40));
+        e.preventDefault(); e.stopPropagation();
+        var fullTxt = doc.body.innerText || '';
+        var cTitle = ((fullTxt.split('分享這個')[0] || '').trim().split(NL).pop() || '').trim();
+        var cPrice = extractPrice((fullTxt.split('目前價格')[1] || '').slice(0, 40));
         var realSrc = findProductImg(doc);
         openBidModal(cid, cTitle || ('商品 #' + cid), realSrc, cPrice);
       };
       var watched = wl[cid];
-      existBtn.style.background = watched ? '#059669' : '#f59e0b';
-      existBtn.style.color = watched ? '#fff' : '#000';
-      existBtn.textContent = watched
-        ? ('🎯 已鎖定搶標 (頂標 $' + fmtNum(watched.m) + ') — 點此修改')
-        : '⚡ 加入 PRO 戰情室自動壓秒搶標（附情報站真實成交均價）';
+      var nextBg = watched ? (watched.auto !== false ? '#059669' : '#2563eb') : '#f59e0b';
+      var nextCol = watched ? '#fff' : '#000';
+      var nextTxt = watched
+        ? (watched.auto !== false ? ('🎯 已鎖定搶標 (頂標 $' + fmtNum(watched.m) + ') — 點此修改') : '👁️ 純看盤監控中 — 點此修改')
+        : '⚡ 點此設頂標・自動壓秒搶標（附情報站真實成交均價）';
+      if (existBtn.style.background !== nextBg) existBtn.style.background = nextBg;
+      if (existBtn.style.color !== nextCol) existBtn.style.color = nextCol;
+      if (existBtn.textContent !== nextTxt) existBtn.textContent = nextTxt;
     }
 
     function mountWorkerIframe(k, w) {
@@ -1216,7 +1255,7 @@
 
           var bPrio = d.createElement('button');
           bPrio.onclick = function() {
-            if (!wl[k]) return;
+            if (!wl[k] || wl[k].snap || (workers[k] && workers[k].ended)) return;
             wl[k].prio = !wl[k].prio; saveWl();
             showToast(wl[k].prio ? '⭐ 已設為同秒優先保送卡！' : '☆ 已改回一般順位', wl[k].prio ? '#7c3aed' : '#475569');
           };
@@ -1226,12 +1265,13 @@
             var cur = wl[k];
             if (!cur) return;
             if (cur.isBgTest) { showToast('🧪 此為 90 秒背景常駐實測卡！', '#7c3aed'); return; }
+            if (cur.snap || (workers[k] && workers[k].ended)) { showToast('🏁 此商品已結標截止，無法修改頂標', '#475569'); return; }
             openBidModal(k, cur.nm, cur.img, workers[k] ? workers[k].lp : 0);
           };
 
           var bPlus = d.createElement('button'); bPlus.className = 'vp-btn vp-btn-slate'; bPlus.textContent = '+$500';
           bPlus.onclick = function() {
-            if (!wl[k]) return;
+            if (!wl[k] || wl[k].snap || (workers[k] && workers[k].ended)) return;
             wl[k].m = (wl[k].m || 0) + 500;
             if (!wl[k].isBgTest) wl[k].auto = true;
             saveWl();
@@ -1241,7 +1281,7 @@
 
           var bToggle = d.createElement('button'); bToggle.className = 'vp-btn vp-btn-slate';
           bToggle.onclick = function() {
-            if (!wl[k]) return;
+            if (!wl[k] || wl[k].snap || (workers[k] && workers[k].ended)) return;
             if (wl[k].isBgTest) { showToast('🧪 實測卡固定為安全看盤模式（絕不出價）', '#7c3aed'); return; }
             wl[k].auto = !wl[k].auto; saveWl();
             showToast(wl[k].auto ? '⚡ 已切換為自動壓秒搶標' : '👁️ 已切換為純看盤模式', '#2563eb');
@@ -1267,7 +1307,7 @@
             id: k, ifr: null, inpEl: null, btnEl: null,
             card: card, imgEl: tb.img, imgOk: false,
             titleEl: titleEl, statusEl: statusEl, mPrice: mPrice, mCd: mCd, mTarget: mTarget,
-            bToggle: bToggle, bPrio: bPrio, needSlot: false,
+            bToggle: bToggle, bPrio: bPrio, bEdit: bEdit, bPlus: bPlus, bOpen: bOpen, bDel: bDel, actMode: '', needSlot: false,
             createdAt: Date.now(), mountedAt: 0, forceWake: false,
             apiEndTs: mkt.endTs || 0, apiWho: mkt.who || '',
             s1: 0, s2: 0, st1: 0, fb: 0, fa: 0, t2: 0, t1: 0, lcd: -1, lp: mkt.price || -1,
@@ -1415,6 +1455,24 @@
       } catch (e) {}
     });
 
+    function syncCardActionMode(o, mode) {
+      if (!o || o.actMode === mode) return;
+      o.actMode = mode;
+      var showBidBtns = (mode === 'active');
+      var dispBid = showBidBtns ? '' : 'none';
+      if (o.bPrio) o.bPrio.style.display = dispBid;
+      if (o.bEdit) o.bEdit.style.display = dispBid;
+      if (o.bPlus) o.bPlus.style.display = dispBid;
+      if (o.bToggle) o.bToggle.style.display = dispBid;
+      if (o.bOpen) {
+        o.bOpen.style.display = (mode === 'invalid' || mode === 'bgtest') ? 'none' : '';
+        o.bOpen.textContent = (mode === 'ended') ? '↗ 查看結標' : '↗原頁';
+      }
+      if (o.bDel) {
+        o.bDel.textContent = (mode === 'active') ? '✕' : '✕ 移除';
+      }
+    }
+
     var lastStageCheckTs = 0, lastSortTs = 0, lastStageHref = '';
 
     function coreTick() {
@@ -1468,6 +1526,7 @@
             showToast('🎉 90秒背景常駐實測完成！已發送得標震動通知', '#059669');
             notifyNative('🎉 背景常駐實測通過！', '90 秒倒數準時歸零，背景防休眠與得標推播震動一切正常！', true);
           } else {
+            syncCardActionMode(o, 'bgtest');
             activeCnt++;
             var tSec = Math.ceil(remTestMs / 1000);
             o.sec = tSec;
@@ -1498,6 +1557,7 @@
           }
           var sp0 = item.snap;
           if (sp0.invalid) {
+            syncCardActionMode(o, 'invalid');
             var invKey = 'INV|' + k;
             if (o.cacheKey !== invKey) {
               o.cacheKey = invKey;
@@ -1511,6 +1571,7 @@
             }
             continue;
           }
+          syncCardActionMode(o, sp0.testDone ? 'bgtest' : 'ended');
           var meSnap = Boolean(sp0.testDone || (cfg.u && sp0.who && sp0.who.toLowerCase().indexOf(cfg.u.toLowerCase()) !== -1));
           if (meSnap && !sp0.testDone) winCnt++;
           var snapKey = 'SNAP|' + sp0.p + '|' + sp0.who + '|' + item.m + '|' + (isPrio ? 1 : 0) + '|' + (sp0.testDone ? 1 : 0);
@@ -1531,6 +1592,7 @@
 
         // 2. 省電待命態（距離結標 > 3 分鐘，免開背景 Iframe）
         if (!o.ifr) {
+          syncCardActionMode(o, 'active');
           activeCnt++;
           o.needSlot = false;
           var slpSec = o.apiEndTs ? Math.max(0, Math.ceil((o.apiEndTs - now) / 1000)) : 9999999;
@@ -1574,6 +1636,7 @@
 
         // 網頁尚在載入中：保持 activeCnt 計數不斷線，並即時更新狀態為載入中
         if (!tx || tx.indexOf('$') === -1) {
+          syncCardActionMode(o, 'active');
           activeCnt++;
           var ldSec = o.apiEndTs ? Math.max(0, Math.ceil((o.apiEndTs - now) / 1000)) : 9999999;
           o.sec = ldSec;
@@ -1659,6 +1722,7 @@
         var borderCol = '#f59e0b', badgeBg = '#f59e0b', badgeCol = '#000', statusTxt = '';
 
         if (ed) {
+          syncCardActionMode(o, 'ended');
           o.ended = true; o.needSlot = false;
           if (isMe) winCnt++;
           borderCol = isMe ? '#10b981' : '#64748b';
@@ -1682,6 +1746,7 @@
             unmountWorkerIframe(o);
           }
         } else {
+          syncCardActionMode(o, 'active');
           activeCnt++;
           if (isAuto && sec <= 45) hasNearSnipe = true;
           if (sec < minSec) { minSec = sec; minCdStr = cd; }
@@ -1794,7 +1859,7 @@
         var it = intelDB.items[k];
         return it && it.ended && cleanWho(it.who);
       }).length;
-      var barTxt = urgentAlert || ('⚡ PRO v6.1 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
+      var barTxt = urgentAlert || ('⚡ PRO v6.2 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
       if (barLeft.textContent !== barTxt) barLeft.textContent = barTxt;
 
       syncNativeService(activeCnt, minSec, barTxt);
@@ -1808,7 +1873,7 @@
     }
 
     window.VP_CORE = {
-      ver: 6.1,
+      ver: 6.2,
       cfg: cfg,
       saveCfg: saveCfg,
       wl: wl,
@@ -1840,6 +1905,7 @@
       saveIntelLazy: saveIntelLazy,
       showToast: showToast,
       notifyNative: notifyNative,
+      isAuctionEnded: isAuctionEnded,
       openBidModal: openBidModal,
       stageNavigate: stageNavigate,
       getStageIframe: function() { return stageIfr; },
@@ -1854,7 +1920,7 @@
 
     window.VP_SHOW = function() { setMini(!isMini); };
 
-    barLeft.textContent = '⚡ PRO v6.1 啟動中...';
+    barLeft.textContent = '⚡ PRO v6.2 啟動中...';
     syncWorkers();
     pollActiveApiForSleepers(true);
     switchTab('watch');
@@ -1863,13 +1929,13 @@
     try { window.dispatchEvent(new CustomEvent('vp-core-ready')); } catch (e) {}
   }
 
-  if (window.wrappedJSObject && !window.__vpCorePage61) {
+  if (window.wrappedJSObject && !window.__vpCorePage62) {
     try {
       var s = document.createElement('script');
-      s.textContent = 'window.__vpCorePage61=1;(' + VP_CORE_BOOT.toString() + ')();';
+      s.textContent = 'window.__vpCorePage62=1;(' + VP_CORE_BOOT.toString() + ')();';
       (document.head || document.documentElement).appendChild(s);
       s.remove();
-      if (window.wrappedJSObject.__vpCorePage61 === 1) return;
+      if (window.wrappedJSObject.__vpCorePage62 === 1) return;
     } catch (e) {}
   }
   VP_CORE_BOOT();
