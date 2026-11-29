@@ -16,7 +16,8 @@ jobs:
         run: |
           ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           if [ -n "$ZIP_FILE" ]; then
-            unzip -o "$ZIP_FILE" -d .
+            mkdir -p project_src
+            unzip -oq "$ZIP_FILE" -d project_src
           fi
 
       - name: Set up JDK 17
@@ -25,11 +26,15 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept SDK Licenses
-        run: yes | sdkmanager --licenses || true
+      - name: Prepare Android SDK
+        run: |
+          set +o pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          SDKMGR=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | sort -V | tail -n 1)
+          yes | "$SDKMGR" --licenses > /dev/null || true
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
@@ -39,11 +44,18 @@ jobs:
       - name: Build Signed Release APK
         run: |
           PROJ_FILE=$(find . -maxdepth 3 -name 'settings.gradle.kts' | head -n 1)
+          if [ -z "$PROJ_FILE" ]; then
+            echo "找不到專案檔 settings.gradle.kts，請確認已上傳 VizlatiProApp_Project.zip！"
+            ls -la
+            exit 1
+          fi
           PROJ_DIR=$(dirname "$PROJ_FILE")
+          echo "sdk.dir=$ANDROID_HOME" > "$PROJ_DIR/local.properties"
           cd "$PROJ_DIR"
           gradle assembleRelease --no-daemon --stacktrace
           mkdir -p "$GITHUB_WORKSPACE/apk_out"
-          cp app/build/outputs/apk/release/*.apk "$GITHUB_WORKSPACE/apk_out/CARDSVIZLATI_PRO_v6.0.apk"
+          APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          cp "$APK_PATH" "$GITHUB_WORKSPACE/apk_out/CARDSVIZLATI_PRO_v6.0.apk"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
