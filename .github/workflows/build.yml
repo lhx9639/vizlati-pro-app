@@ -12,12 +12,24 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Unzip Project
+      - name: Unzip Project And Apply JS Updates
         run: |
           ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           if [ -n "$ZIP_FILE" ]; then
             mkdir -p project_src
             unzip -oq "$ZIP_FILE" -d project_src
+          fi
+          ASSETS_DIR=$(find project_src -type d -path "*/src/main/assets" | head -n 1)
+          for f in 1_core_snipe.js 2_market_intel.js 3_fast_draw.js 4_coupon_unmask.js; do
+            if [ -f "$f" ] && [ -n "$ASSETS_DIR" ]; then
+              cp -f "$f" "$ASSETS_DIR/$f"
+            fi
+          done
+          GRADLE_APP=$(find project_src -name "build.gradle.kts" -path "*/app/*" | head -n 1)
+          if [ -n "$GRADLE_APP" ]; then
+            NEW_CODE=$((60 + GITHUB_RUN_NUMBER))
+            sed -i "s/versionCode = 60/versionCode = $NEW_CODE/" "$GRADLE_APP"
+            sed -i 's/versionName = "6.0"/versionName = "6.1"/' "$GRADLE_APP"
           fi
 
       - name: Set up JDK 17
@@ -44,22 +56,17 @@ jobs:
       - name: Build Signed Release APK
         run: |
           PROJ_FILE=$(find . -maxdepth 3 -name 'settings.gradle.kts' | head -n 1)
-          if [ -z "$PROJ_FILE" ]; then
-            echo "找不到專案檔 settings.gradle.kts，請確認已上傳 VizlatiProApp_Project.zip！"
-            ls -la
-            exit 1
-          fi
           PROJ_DIR=$(dirname "$PROJ_FILE")
           echo "sdk.dir=$ANDROID_HOME" > "$PROJ_DIR/local.properties"
           cd "$PROJ_DIR"
           gradle assembleRelease --no-daemon --stacktrace
           mkdir -p "$GITHUB_WORKSPACE/apk_out"
           APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          cp "$APK_PATH" "$GITHUB_WORKSPACE/apk_out/CARDSVIZLATI_PRO_v6.0.apk"
+          cp "$APK_PATH" "$GITHUB_WORKSPACE/apk_out/CARDSVIZLATI_PRO_v6.1.apk"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Vizlati-PRO-APK
-          path: apk_out/CARDSVIZLATI_PRO_v6.0.apk
+          path: apk_out/CARDSVIZLATI_PRO_v6.1.apk
           if-no-files-found: error
