@@ -1,88 +1,95 @@
-name: Build Vizlati PRO APK
+name: Build Vizlati PRO APKon:push:branches: [ "main" ]workflow_dispatch:jobs:build-apk:runs-on: ubuntu-lateststeps:
+  - name: Checkout Repository
+    uses: actions/checkout@v4
 
-on:
-  push:
-    branches: [ "*" ]
-  workflow_dispatch:
+  - name: Set up JDK 17
+    uses: actions/setup-java@v5
+    with:
+      distribution: 'temurin'
+      java-version: '17'
 
-jobs:
-  build-apk:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+  - name: Apply JS Updates And Bump Version
+    run: |
+      set -e
+      PROJ_DIR="VizlatiProApp_Project"
+      ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+      if [ -n "$ZIP_FILE" ] && [ ! -d "$PROJ_DIR" ]; then
+        mkdir -p project_src
+        unzip -oq "$ZIP_FILE" -d project_src
+        FOUND_DIR=$(find project_src -maxdepth 2 -name "settings.gradle.kts" -exec dirname {} \; | head -n 1)
+        if [ -n "$FOUND_DIR" ] && [ ! -d "$PROJ_DIR" ]; then
+          mv "$FOUND_DIR" "$PROJ_DIR"
+        fi
+      fi
 
-      - name: Apply JS Updates And Bump Version
-        run: |
-          PROJ_DIR="VizlatiProApp_Project"
-          ASSETS_DIR=$(find "$PROJ_DIR" -type d -path "*/src/main/assets" | head -n 1)
-          for f in 1_core_snipe.js 2_market_intel.js 3_fast_draw.js 4_coupon_unmask.js; do
-            if [ -f "$f" ] && [ -n "$ASSETS_DIR" ]; then
-              cp -f "$f" "$ASSETS_DIR/$f"
-            fi
-          done
-          GRADLE_APP=$(find "$PROJ_DIR" -name "build.gradle.kts" -path "*/app/*" | head -n 1)
-          if [ -n "$GRADLE_APP" ]; then
-            NEW_CODE=$((60 + GITHUB_RUN_NUMBER))
-            sed -i "s/versionCode = 60/versionCode = $NEW_CODE/" "$GRADLE_APP"
-            sed -i 's/versionName = "6.0"/versionName = "6.1"/' "$GRADLE_APP"
+      ASSETS_DIR=$(find "$PROJ_DIR" -type d -path "*/src/main/assets" | head -n 1)
+      if [ -n "$ASSETS_DIR" ]; then
+        for f in 1_core_snipe.js 2_market_intel.js 3_fast_draw.js 4_coupon_unmask.js; do
+          if [ -f "$f" ]; then
+            cp -f "$f" "$ASSETS_DIR/$f"
           fi
+        done
+      fi
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
+      GRADLE_APP=$(find "$PROJ_DIR" -name "build.gradle.kts" -path "*/app/*" | head -n 1)
+      if [ -n "$GRADLE_APP" ]; then
+        NEW_CODE=$((60 + GITHUB_RUN_NUMBER))
+        sed -i "s/versionCode = [0-9]\+/versionCode = $NEW_CODE/" "$GRADLE_APP"
+      fi
 
-      - name: Prepare Android SDK
-        run: |
-          set +o pipefail
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-          SDKMGR=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | sort -V | tail -n 1)
-          yes | "$SDKMGR" --licenses > /dev/null || true
+  - name: Build And Sign Release APK
+    env:
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    run: |
+      set -e
+      PROJ_DIR="VizlatiProApp_Project"
+      echo "sdk.dir=$ANDROID_HOME" > "$PROJ_DIR/local.properties"
 
-      - name: Set up Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+      cd "$PROJ_DIR"
+      if [ -x "./gradlew" ]; then
+        ./gradlew assembleRelease --no-daemon --stacktrace
+      else
+        gradle assembleRelease --no-daemon --stacktrace
+      fi
 
-      - name: Build And Sign Release APK
-        run: |
-          PROJ_DIR="VizlatiProApp_Project"
-          echo "sdk.dir=$ANDROID_HOME" > "$PROJ_DIR/local.properties"
-          cd "$PROJ_DIR"
-          gradle assembleRelease --no-daemon --stacktrace
+      BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+      BUILD_TOOLS_DIR=$(dirname "$BUILD_TOOLS")
+      ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
 
-          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
-          BUILD_TOOLS_DIR=$(dirname "$BUILD_TOOLS")
-          ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
+      KS_PATH="$PWD/release_key.jks"
+      KS_PASS="${KEYSTORE_PASSWORD:-vizlati123}"
+      K_ALIAS="${KEY_ALIAS:-vizlati}"
+      K_PASS="${KEY_PASSWORD:-vizlati123}"
 
-          # 產生測試用簽章金鑰（若改用正式金鑰，可改為從 Secrets 還原）
-          keytool -genkeypair -v -keystore release_debug_key.jks \
-            -alias vizlati -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass vizlati123 -keypass vizlati123 \
-            -dname "CN=Vizlati, OU=Dev, O=Vizlati, L=Taipei, S=Taiwan, C=TW"
+      if [ -n "$KEYSTORE_BASE64" ]; then
+        echo "$KEYSTORE_BASE64" \vert{} tr -d '\r\n ' \vert{} base64 -d > "$KS_PATH"
+      else
+        keytool -genkeypair -v -keystore "$KS_PATH" \
+          -alias "$K_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+          -storepass "$KS_PASS" -keypass "$K_PASS" \
+          -dname "CN=Vizlati, OU=Dev, O=Vizlati, L=Taipei, S=Taiwan, C=TW"
+      fi
 
-          RAW_APK=$(find app/build/outputs/apk/release -name "*.apk" ! -name "*unaligned*" | head -n 1)
-          mkdir -p "$GITHUB_WORKSPACE/apk_out"
-          ALIGNED_APK="$GITHUB_WORKSPACE/apk_out/aligned.apk"
-          SIGNED_APK="$GITHUB_WORKSPACE/apk_out/CARDSVIZLATI_PRO_v6.1.apk"
+      RAW_APK=$(find app/build/outputs/apk/release -name "*.apk" ! -name "*unaligned*" | head -n 1)
+      mkdir -p "$GITHUB_WORKSPACE/apk_out"
+      ALIGNED_APK="$GITHUB_WORKSPACE/apk_out/aligned.apk"
+      OUT_NAME="CARDSVIZLATI_PRO_v6.6_run${GITHUB_RUN_NUMBER}.apk"
+      SIGNED_APK="$GITHUB_WORKSPACE/apk_out/$OUT_NAME"
 
-          "$ZIPALIGN" -p -f 4 "$RAW_APK" "$ALIGNED_APK"
-          "$BUILD_TOOLS" sign --ks release_debug_key.jks \
-            --ks-pass pass:vizlati123 \
-            --ks-key-alias vizlati \
-            --key-pass pass:vizlati123 \
-            --out "$SIGNED_APK" "$ALIGNED_APK"
-          "$BUILD_TOOLS" verify "$SIGNED_APK"
-          rm -f "$ALIGNED_APK"
+      "$ZIPALIGN" -p -f 4 "$RAW_APK" "$ALIGNED_APK"
+      "$BUILD_TOOLS" sign --ks "$KS_PATH" \
+        --ks-pass "pass:$KS_PASS" \
+        --ks-key-alias "$K_ALIAS" \
+        --key-pass "pass:$K_PASS" \
+        --out "$SIGNED_APK" "$ALIGNED_APK"
+      "$BUILD_TOOLS" verify "$SIGNED_APK"
+      rm -f "$ALIGNED_APK"
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Vizlati-PRO-APK
-          path: apk_out/CARDSVIZLATI_PRO_v6.1.apk
-          if-no-files-found: error
+  - name: Upload APK Artifact
+    uses: actions/upload-artifact@v4
+    with:
+      name: Vizlati-PRO-APK
+      path: apk_out/*.apk
