@@ -1,0 +1,498 @@
+package com.vizlati.pro
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ProgressBar
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.Keep
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import java.io.File
+import java.io.FileOutputStream
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var webView: StealthSnipeWebView
+    private lateinit var progressBar: ProgressBar
+    private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+    private var lastBackPressTs: Long = 0L
+    private lateinit var combinedModuleJs: String
+
+    private val notifPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* 使用者授權後即可顯示背景常駐倒數與得標通知 */ }
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val cb = pendingFileCallback
+        pendingFileCallback = null
+        if (cb == null) return@registerForActivityResult
+
+        if (res.resultCode != RESULT_OK || res.data == null) {
+            cb.onReceiveValue(null)
+            return@registerForActivityResult
+        }
+        val data = res.data
+        val uris = mutableListOf<Uri>()
+        data?.data?.let { uris.add(it) }
+        val clip = data?.clipData
+        if (uris.isEmpty() && clip != null) {
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { uris.add(it) }
+            }
+        }
+        cb.onReceiveValue(if (uris.isNotEmpty()) uris.toTypedArray() else null)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        SnipeForegroundService.ensureChannels(this)
+        requestNotificationPermissionIfNeeded()
+        combinedModuleJs = buildCombinedUserscriptBundle()
+
+        val rootLayout = FrameLayout(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(Color.parseColor("#0B0F19"))
+            fitsSystemWindows = true
+        }
+
+        webView = StealthSnipeWebView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(Color.parseColor("#0B0F19"))
+        }
+
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            val density = resources.displayMetrics.density
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                (2.5f * density).toInt().coerceAtLeast(4),
+                Gravity.TOP
+            )
+            max = 100
+            progressTintList = ColorStateList.valueOf(Color.parseColor("#F59E0B"))
+            visibility = View.GONE
+        }
+
+        rootLayout.addView(webView)
+        rootLayout.addView(progressBar)
+        setContentView(rootLayout)
+
+        setupStealthWebView()
+        setupSmartBackNavigation()
+
+        if (savedInstanceState == null) {
+            webView.loadUrl(HOME_URL)
+        } else {
+            webView.restoreState(savedInstanceState)
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    /**
+     * 讀取 assets 內建的 4 大優化模組並封裝防重複載入保護殼：
+     * 順序：4_coupon_unmask (優先掛載 fetch 解碼) -> 1_core_snipe -> 2_market_intel -> 3_fast_draw
+     */
+    private fun buildCombinedUserscriptBundle(): String {
+        val assetFiles = listOf(
+            "4_coupon_unmask.js",
+            "1_core_snipe.js",
+            "2_market_intel.js",
+            "3_fast_draw.js"
+        )
+        val sb = StringBuilder(260_000)
+        sb.appendLine("(function(){")
+        sb.appendLine("if (window.top !== window.self) return;")
+        sb.appendLine("if (window.__vpNativeBundleInjected) return;")
+        sb.appendLine("window.__vpNativeBundleInjected = true;")
+        for (name in assetFiles) {
+            try {
+                val code = assets.open(name).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                sb.appendLine()
+                sb.appendLine("/* === $name === */")
+                sb.appendLine(code)
+            } catch (_: Exception) {}
+        }
+        sb.appendLine("})();")
+        return sb.toString()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupStealthWebView() {
+        val cm = CookieManager.getInstance()
+        cm.setAcceptCookie(true)
+        cm.setAcceptThirdPartyCookies(webView, true)
+
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(false)
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            cacheMode = WebSettings.LOAD_DEFAULT
+
+            // 洗除 Android WebView 的 "; wv" 與 "Version/4.0" 標記，偽裝為標準手機版 Chrome
+            val rawUa = userAgentString ?: ""
+            userAgentString = rawUa
+                .replace("; wv)", ")")
+                .replace("; wv;", ";")
+                .replace(Regex("Version/\\d+\\.\\d+\\s*"), "")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        }
+
+        webView.addJavascriptInterface(NativeBridge(), "VP_NATIVE")
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return false
+                val scheme = uri.scheme?.lowercase() ?: return false
+                if (scheme == "http" || scheme == "https") {
+                    return false
+                }
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                } catch (_: Exception) {}
+                return true
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                progressBar.progress = 15
+                progressBar.visibility = View.VISIBLE
+            }
+
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                super.onPageCommitVisible(view, url)
+                injectProModulesIfTarget(view, url)
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                progressBar.visibility = View.GONE
+                CookieManager.getInstance().flush()
+                injectProModulesIfTarget(view, url)
+            }
+        }
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                progressBar.progress = newProgress
+                progressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                pendingFileCallback?.onReceiveValue(null)
+                pendingFileCallback = filePathCallback
+                return try {
+                    val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }
+                    fileChooserLauncher.launch(Intent.createChooser(intent, "選擇備份檔 (.json / .txt)"))
+                    true
+                } catch (_: Exception) {
+                    pendingFileCallback = null
+                    false
+                }
+            }
+
+            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                if (result == null || isFinishing) return false
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("系統提示")
+                    .setMessage(message ?: "")
+                    .setPositiveButton("確定") { _, _ -> result.confirm() }
+                    .setOnCancelListener { result.cancel() }
+                    .show()
+                return true
+            }
+
+            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                if (result == null || isFinishing) return false
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("請確認")
+                    .setMessage(message ?: "")
+                    .setPositiveButton("確定") { _, _ -> result.confirm() }
+                    .setNegativeButton("取消") { _, _ -> result.cancel() }
+                    .setOnCancelListener { result.cancel() }
+                    .show()
+                return true
+            }
+
+            override fun onJsPrompt(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                defaultValue: String?,
+                result: JsPromptResult?
+            ): Boolean {
+                if (result == null || isFinishing) return false
+                val pad = (16 * resources.displayMetrics.density).toInt()
+                val input = EditText(this@MainActivity).apply {
+                    setText(defaultValue ?: "")
+                    setSingleLine(true)
+                }
+                val wrap = FrameLayout(this@MainActivity).apply {
+                    setPadding(pad, pad / 2, pad, 0)
+                    addView(input)
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(message ?: "請輸入內容")
+                    .setView(wrap)
+                    .setPositiveButton("確定") { _, _ -> result.confirm(input.text?.toString() ?: "") }
+                    .setNegativeButton("取消") { _, _ -> result.cancel() }
+                    .setOnCancelListener { result.cancel() }
+                    .show()
+                return true
+            }
+        }
+    }
+
+    private fun injectProModulesIfTarget(view: WebView?, url: String?) {
+        if (view == null || url.isNullOrBlank()) return
+        val host = Uri.parse(url).host?.lowercase() ?: return
+        if (host == TARGET_HOST || host.endsWith(".$TARGET_HOST")) {
+            view.evaluateJavascript(combinedModuleJs, null)
+        }
+    }
+
+    private fun setupSmartBackNavigation() {
+        val backScript = listOf(
+            "(function() {",
+            "  var mbs = document.querySelectorAll('.vp-modal-bg');",
+            "  for (var i = 0; i < mbs.length; i++) {",
+            "    if (mbs[i].style.display === 'flex' || mbs[i].style.display === 'block') {",
+            "      mbs[i].style.display = 'none';",
+            "      return 'MODAL';",
+            "    }",
+            "  }",
+            "  var closeFd = document.getElementById('vp-fd-close');",
+            "  if (closeFd && closeFd.offsetParent !== null) {",
+            "    closeFd.click();",
+            "    return 'FD';",
+            "  }",
+            "  if (window.VP_CORE && !window.VP_CORE.isMini()) {",
+            "    window.VP_CORE.setMini(true);",
+            "    return 'MINI';",
+            "  }",
+            "  var stg = document.getElementById('vp-stage-persist');",
+            "  if (stg && stg.contentWindow) {",
+            "    try {",
+            "      var loc = stg.contentWindow.location;",
+            "      if (loc && loc.pathname && loc.pathname !== '/') {",
+            "        stg.contentWindow.history.back();",
+            "        return 'STAGE_BACK';",
+            "      }",
+            "    } catch (e) {}",
+            "  }",
+            "  return 'NONE';",
+            "})();"
+        ).joinToString("\n")
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                webView.evaluateJavascript(backScript) { rawRes ->
+                    val res = (rawRes ?: "").trim('"')
+                    if (res == "MODAL" || res == "FD" || res == "MINI" || res == "STAGE_BACK") {
+                        return@evaluateJavascript
+                    }
+                    if (webView.canGoBack()) {
+                        webView.goBack()
+                        return@evaluateJavascript
+                    }
+                    val now = System.currentTimeMillis()
+                    if (now - lastBackPressTs < 2000L) {
+                        if (webView.keepAwakeInBackground) {
+                            moveTaskToBack(true)
+                        } else {
+                            finish()
+                        }
+                    } else {
+                        lastBackPressTs = now
+                        val hint = if (webView.keepAwakeInBackground) {
+                            "⚡ 搶標監控中！再滑一次退回背景常駐（不斷線）"
+                        } else {
+                            "再按一次返回鍵退出戰情室"
+                        }
+                        Toast.makeText(this@MainActivity, hint, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        })
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        webView.saveState(outState)
+    }
+
+    override fun onStop() {
+        CookieManager.getInstance().flush()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        CookieManager.getInstance().flush()
+        // Keep background monitoring alive unless explicitly stopped
+        try {
+            webView.destroy()
+        } catch (_: Exception) {}
+        super.onDestroy()
+    }
+
+    @Keep
+    inner class NativeBridge {
+
+        
+        
+        @Keep
+        @JavascriptInterface
+        fun scheduleTestAlert(delaySec: Int, title: String?, msg: String?) {
+            SnipeForegroundService.scheduleDelayedTestAlert(
+                applicationContext,
+                delaySec,
+                title ?: "⚡ 震動通知測試抵達！",
+                msg ?: "後台通知與震動功能運作正常。"
+            )
+        }
+
+        @Keep
+        @JavascriptInterface
+        fun syncWatchlistJson(jsonStr: String?) {
+            if (!jsonStr.isNullOrBlank()) {
+                SnipeForegroundService.saveWatchlistConfig(applicationContext, jsonStr)
+            }
+        }
+
+        @Keep
+        @JavascriptInterface
+        fun updateSnipeService(activeCnt: Int, minSec: Int, statusText: String?) {
+            val active = activeCnt > 0
+            webView.keepAwakeInBackground = active
+            SnipeForegroundService.startOrUpdate(
+                applicationContext,
+                activeCnt,
+                minSec,
+                statusText ?: "⚡ PRO 戰情室背景待命中"
+            )
+        }
+
+        @Keep
+        @JavascriptInterface
+        fun notifyEvent(title: String?, msg: String?, highPrio: Boolean) {
+            SnipeForegroundService.sendAlertNotification(
+                applicationContext,
+                title ?: "⚡ Vizlati PRO",
+                msg ?: "",
+                highPrio
+            )
+        }
+
+        @Keep
+        @JavascriptInterface
+        fun saveBackupFile(fileName: String?, jsonContent: String?) {
+            val safeName = (fileName?.takeIf { it.isNotBlank() } ?: "vizlati_pro_backup.json")
+                .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val contentBytes = (jsonContent ?: "{}").toByteArray(Charsets.UTF_8)
+
+            var savedOk = false
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                        put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    if (uri != null) {
+                        contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(contentBytes)
+                            out.flush()
+                        }
+                        savedOk = true
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    if (!dlDir.exists()) dlDir.mkdirs()
+                    val outFile = File(dlDir, safeName)
+                    FileOutputStream(outFile).use { out ->
+                        out.write(contentBytes)
+                        out.flush()
+                    }
+                    savedOk = true
+                }
+            } catch (_: Exception) {}
+
+            runOnUiThread {
+                val msg = if (savedOk) {
+                    "💾 備份已存入「下載 (Download)」：$safeName"
+                } else {
+                    "⚠️ 儲存檔案失敗，請改按「複製備份文字」"
+                }
+                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    companion object {
+        private const val TARGET_HOST = "cards.vizlati.com"
+        private const val HOME_URL = "https://cards.vizlati.com/"
+    }
+}
