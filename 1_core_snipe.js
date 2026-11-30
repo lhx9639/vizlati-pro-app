@@ -1058,41 +1058,52 @@
       }
     }
 
+    function waitBidOutcome(win, inp, btn, bidVal, leftAttempts, done) {
+      setTimeout(function() {
+        var dcNow = null, txtNow = '';
+        try { dcNow = win && win.document; txtNow = (dcNow && dcNow.body && dcNow.body.innerText) || ''; } catch (e) {}
+        var curPNow = extractPrice(((txtNow.indexOf('目前價格') !== -1 ? txtNow.split('目前價格')[1] : txtNow.split('最終價格')[1]) || '').slice(0, 40));
+        var btnNow = findBidButton(dcNow) || btn;
+        var inpNow = findBidInput(dcNow) || inp;
+        var btnTxt = (btnNow && btnNow.textContent) || '';
+
+        // 只要目前價格已跳升到 >= bidVal，或出現「出價成功」／「最高出價者」已更新，即代表伺服器已成功吃單
+        if (txtNow.indexOf('出價成功') !== -1 || (curPNow > 0 && curPNow >= bidVal)) {
+          done(true, txtNow, curPNow);
+          return;
+        }
+
+        // 若還在「出價中...」或尚未出現結果且還有重試次數，繼續輪詢等待
+        if (leftAttempts > 0 && (/出價中/.test(btnTxt) || txtNow.indexOf('出價必須高於目前價格') === -1)) {
+          waitBidOutcome(win, inpNow, btnNow, bidVal, leftAttempts - 1, done);
+          return;
+        }
+
+        // 若畫面出現「出價必須高於目前價格」且還有重試次數，重填數值再補按一次
+        if (leftAttempts > 0 && txtNow.indexOf('出價必須高於目前價格') !== -1 && inpNow && btnNow && btnNow.isConnected && !btnNow.disabled) {
+          simulateUserTyping(win, inpNow, bidVal, function() {
+            setTimeout(function() {
+              forceDirectClick(btnNow);
+              waitBidOutcome(win, inpNow, btnNow, bidVal, leftAttempts - 1, done);
+            }, 90);
+          });
+          return;
+        }
+
+        done(true, txtNow, curPNow);
+      }, 280);
+    }
+
     function triggerBidClickPair(win, w, inp, btn, bidVal, afterDone) {
       simulateUserTyping(win, inp, bidVal, function() {
         setTimeout(function() {
           if (!btn || !btn.isConnected) {
-            if (afterDone) afterDone(false, '');
+            if (afterDone) afterDone(false, '', 0);
             return;
           }
           forceDirectClick(btn);
-
-          setTimeout(function() {
-            var dc2 = null;
-            try { dc2 = win && win.document; } catch (e) {}
-            var bodyTxt = (dc2 && dc2.body && dc2.body.innerText) || '';
-            var btnNow = findBidButton(dc2) || btn;
-            var inpNow = findBidInput(dc2) || inp;
-
-            // 若第一次點擊仍提示「出價必須高於目前價格」，重新逐字輸入一次並補按送出
-            if (bodyTxt.indexOf('出價必須高於目前價格') !== -1 && inpNow && btnNow && btnNow.isConnected && !btnNow.disabled) {
-              simulateUserTyping(win, inpNow, bidVal, function() {
-                setTimeout(function() {
-                  forceDirectClick(btnNow);
-                  setTimeout(function() {
-                    var dc3 = null;
-                    try { dc3 = win && win.document; } catch (e) {}
-                    var txt3 = (dc3 && dc3.body && dc3.body.innerText) || '';
-                    if (afterDone) afterDone(true, txt3);
-                  }, 320);
-                }, 80);
-              });
-              return;
-            }
-
-            if (afterDone) afterDone(true, bodyTxt);
-          }, 360);
-        }, 80);
+          waitBidOutcome(win, inp, btn, bidVal, 8, afterDone);
+        }, 90);
       });
     }
 
@@ -1194,11 +1205,15 @@
         if (win && inp && btn && !btn.disabled) {
           w.inpEl = inp;
           w.btnEl = btn;
-          triggerBidClickPair(win, w, inp, btn, targetBid, function(ok, finalTxt) {
+          triggerBidClickPair(win, w, inp, btn, targetBid, function(ok, finalTxt, newPrice) {
             st.busy = false;
             w.cacheKey = '';
+            if (newPrice && newPrice > 0) {
+              w.lp = newPrice;
+              if (marketMap[sid]) marketMap[sid].price = newPrice;
+            }
             var tStr = String(finalTxt || '');
-            if (tStr.indexOf('出價成功') !== -1) {
+            if (tStr.indexOf('出價成功') !== -1 || (newPrice && newPrice >= targetBid)) {
               showToast('✅ 主控台出價成功 $' + fmtNum(targetBid) + ' (#' + sid + ')', '#059669');
               pushIntelFeed('MY', '✅ 主控台直出成功：' + item.nm.slice(0, 14) + ' 出價 $' + fmtNum(targetBid), sid, targetBid);
             } else if (tStr.indexOf('出價必須高於目前價格') !== -1) {
