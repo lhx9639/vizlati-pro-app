@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.4 (進場動畫＋介面流暢度優化版)
+// @name         CARDSVIZLATI PRO VIP 模組1：核心搶標戰情室 v6.5 (頂級會員全功能＋策略群組＋對手畫像＋智慧建議＋戰報與快照版)
 // @namespace    https://cards.vizlati.com/
-// @version      6.4
-// @description  新增啟動進場動畫、面板/分頁 GPU 滑順轉場與換頁防卡頓排程，並保留主控台直接出價、金額被超越／結標倒數／新商品上架震動通知、90秒背景常駐與鎖屏震動實測器、簽到彈窗50ms瞬關
+// @version      6.5
+// @description  新增主控台卡片直接出價、金額被超越／結標倒數／新商品上架震動通知、90秒背景常駐與鎖屏震動實測器、簽到彈窗50ms瞬關
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
 // @inject-into  page
@@ -18,11 +18,11 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    if ((window.__vpCoreVer || 0) >= 6.4) {
+    if ((window.__vpCoreVer || 0) >= 6.5) {
       if (window.VP_SHOW) window.VP_SHOW();
       return;
     }
-    window.__vpCoreVer = 6.4;
+    window.__vpCoreVer = 6.5;
 
     try { localStorage.removeItem('vpro_code'); } catch (e) {}
 
@@ -52,7 +52,11 @@
       quietSnipe: ls.getItem('vp_quiet_snipe') !== '0',
       autoSkipWon: ls.getItem('vp_skip_won') !== '0',
       autoSkipSign: ls.getItem('vp_skip_sign') !== '0',
-      autoPatrol: ls.getItem('vp_patrol') !== '0'
+      autoPatrol: ls.getItem('vp_patrol') !== '0',
+      vibeStyle: ls.getItem('vp_vibe_style') || 'tactical',
+      themeMode: ls.getItem('vp_theme_mode') || 'obsidian',
+      snipeGlow: ls.getItem('vp_snipe_glow') !== '0',
+      winCelebration: ls.getItem('vp_win_celeb') !== '0'
     };
 
     function saveCfg() {
@@ -67,6 +71,10 @@
       ls.setItem('vp_skip_won', cfg.autoSkipWon ? '1' : '0');
       ls.setItem('vp_skip_sign', cfg.autoSkipSign ? '1' : '0');
       ls.setItem('vp_patrol', cfg.autoPatrol ? '1' : '0');
+      ls.setItem('vp_vibe_style', cfg.vibeStyle);
+      ls.setItem('vp_theme_mode', cfg.themeMode);
+      ls.setItem('vp_snipe_glow', cfg.snipeGlow ? '1' : '0');
+      ls.setItem('vp_win_celeb', cfg.winCelebration ? '1' : '0');
     }
 
     var wl = {};
@@ -274,6 +282,7 @@
       return { count: soldList.length, unsoldCount: unsoldList.length, avg: Math.round(sum / soldList.length), min: minP, max: maxP, list: displayList };
     }
 
+    // 原生 Android WebView 橋接器（倒數 90 秒內每秒即時更新通知列秒數）
     var lastNativeSvcStr = '';
     function syncNativeService(activeCnt, minSec, statusText) {
       if (!window.VP_NATIVE || typeof window.VP_NATIVE.updateSnipeService !== 'function') return;
@@ -285,8 +294,14 @@
     }
 
     function notifyNative(title, msg, highPrio) {
+      var tStr = String(title || '');
+      var vKind = 'newitem';
+      if (tStr.indexOf('被超越') !== -1 || tStr.indexOf('頂標') !== -1) vKind = 'outbid';
+      else if (tStr.indexOf('倒數') !== -1) vKind = 'countdown';
+      else if (tStr.indexOf('得標') !== -1) vKind = 'win';
+      triggerVipHapticAndTone(vKind);
       if (!window.VP_NATIVE || typeof window.VP_NATIVE.notifyEvent !== 'function') return;
-      try { window.VP_NATIVE.notifyEvent(String(title || ''), String(msg || ''), Boolean(highPrio)); } catch (e) {}
+      try { window.VP_NATIVE.notifyEvent(tStr, String(msg || ''), Boolean(highPrio)); } catch (e) {}
     }
 
     function recordCdnOrigin(u) {
@@ -454,23 +469,20 @@
       '.vp-stage{position:fixed;top:42px;left:0;right:0;bottom:0;width:100%;height:calc(100% - 42px);border:0;background:#0b0f19;z-index:999980}' +
       '.vp-bar{position:fixed;top:0;left:0;right:0;height:42px;z-index:999990;background:linear-gradient(90deg,#0f172a,#1e293b);color:#f8fafc;display:flex;align-items:center;justify-content:space-between;padding:0 10px;border-bottom:2px solid #f59e0b;box-shadow:0 3px 12px rgba(0,0,0,.65);font-size:12px;font-weight:700;user-select:none}' +
       '.vp-bar-left{display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;flex:1}' +
-      '.vp-panel{position:fixed;top:42px;left:0;right:0;bottom:0;max-height:84vh;z-index:999989;background:#0b0f19;color:#f1f5f9;display:flex;flex-direction:column;border-bottom:2px solid #f59e0b;box-shadow:0 12px 30px rgba(0,0,0,.88);will-change:transform,opacity;transform:translate3d(0,0,0);opacity:1;transition:transform .2s cubic-bezier(.22,1,.36,1),opacity .16s ease}' +
-      '.vp-panel.vp-panel-hidden{transform:translate3d(0,-10px,0);opacity:0;pointer-events:none}' +
+      '.vp-panel{position:fixed;top:42px;left:0;right:0;bottom:0;max-height:84vh;z-index:999989;background:#0b0f19;color:#f1f5f9;display:flex;flex-direction:column;border-bottom:2px solid #f59e0b;box-shadow:0 12px 30px rgba(0,0,0,.88)}' +
       '.vp-tabs{display:flex;background:#161f33;border-bottom:1px solid #334155;padding:5px 4px 0;gap:3px}' +
       '.vp-tab{flex:1;text-align:center;padding:8px 2px;font-size:11.5px;font-weight:800;color:#94a3b8;border-bottom:3px solid transparent;cursor:pointer;border-radius:6px 6px 0 0;white-space:nowrap;user-select:none}' +
       '.vp-tab.active{color:#fbbf24;background:rgba(245,158,11,.12);border-bottom-color:#f59e0b}' +
       '.vp-body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:10px;-webkit-overflow-scrolling:touch}' +
-      '.vp-sec-anim{will-change:transform,opacity;animation:vpTabIn .16s cubic-bezier(.22,1,.36,1)}' +
-      '@keyframes vpTabIn{from{opacity:.25;transform:translate3d(0,4px,0)}to{opacity:1;transform:translate3d(0,0,0)}}' +
       '.vp-btn{border:0;border-radius:6px;padding:5px 8px;font-size:11.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:3px;flex-shrink:0;user-select:none}' +
       '.vp-btn:active{opacity:.75}.vp-btn-gold{background:#f59e0b;color:#000}.vp-btn-slate{background:#334155;color:#f8fafc}.vp-btn-blue{background:#2563eb;color:#fff}.vp-btn-green{background:#059669;color:#fff}.vp-btn-red{background:#dc2626;color:#fff}.vp-btn-purple{background:#7c3aed;color:#fff}' +
-      '.vp-wcard{background:#1e293b;border-radius:10px;padding:10px;margin-bottom:8px;border-left:5px solid #f59e0b;box-shadow:0 2px 6px rgba(0,0,0,.35);contain:layout style}' +
+      '.vp-wcard{background:#1e293b;border-radius:10px;padding:10px;margin-bottom:8px;border-left:5px solid #f59e0b;box-shadow:0 2px 6px rgba(0,0,0,.35)}' +
       '.vp-tbox{border-radius:7px;background:#0f172a;border:1px solid #334155;flex-shrink:0;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:17px}' +
       '.vp-tbox::before{content:"🃏";opacity:.45}' +
       '.vp-timg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .15s;background:#0f172a}' +
       '.vp-wtitle{font-size:13px;font-weight:700;color:#f8fafc;line-height:1.3;margin-bottom:3px;word-break:break-all}.vp-status{display:inline-block;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:800}' +
       '.vp-metrics{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:#0f172a;padding:7px 8px;border-radius:6px;margin:8px 0;font-size:11px}.vp-mval{font-size:13px;font-weight:800;color:#fbbf24;margin-top:2px}' +
-      '.vp-actions{display:flex;gap:5px;flex-wrap:wrap}.vp-direct-row{display:flex;gap:5px;align-items:center;margin-top:6px;padding-top:6px;border-top:1px dashed #334155}.vp-dinp{padding:5px 6px;border-radius:6px;border:1px solid #475569;background:#0f172a;font-size:12px;font-weight:800;outline:none}.vp-mcard{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#1e293b;padding:8px 10px;border-radius:8px;margin-bottom:6px;border:1px solid #334155;contain:layout style}' +
+      '.vp-actions{display:flex;gap:5px;flex-wrap:wrap}.vp-direct-row{display:flex;gap:5px;align-items:center;margin-top:6px;padding-top:6px;border-top:1px dashed #334155}.vp-dinp{padding:5px 6px;border-radius:6px;border:1px solid #475569;background:#0f172a;font-size:12px;font-weight:800;outline:none}.vp-mcard{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#1e293b;padding:8px 10px;border-radius:8px;margin-bottom:6px;border:1px solid #334155}' +
       '.vp-statbar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px;margin-bottom:8px;text-align:center;font-size:11px;color:#94a3b8}' +
       '.vp-modal-bg{position:fixed;inset:0;z-index:1000000;background:rgba(0,0,0,.78);display:none;align-items:center;justify-content:center;padding:16px}' +
       '.vp-modal{width:100%;max-width:390px;max-height:88vh;overflow-y:auto;background:#1e293b;border:2px solid #f59e0b;border-radius:14px;padding:16px;color:#f8fafc;box-shadow:0 15px 35px rgba(0,0,0,.9)}' +
@@ -484,6 +496,17 @@
       '.vp-splash-badge{width:64px;height:64px;border-radius:18px;background:linear-gradient(135deg,#f59e0b,#ea580c);color:#090d16;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;animation:vpPulseGold 1.4s ease-in-out infinite}' +
       '.vp-splash-title{font-size:18px;font-weight:900;letter-spacing:1px;color:#fbbf24}' +
       '.vp-splash-sub{font-size:12px;color:#94a3b8;font-weight:700}' +
+      '.vp-panel{will-change:transform,opacity;transform:translate3d(0,0,0);opacity:1;transition:transform .2s cubic-bezier(.22,1,.36,1),opacity .16s ease}' +
+      '.vp-panel.vp-panel-hidden{transform:translate3d(0,-10px,0);opacity:0;pointer-events:none}' +
+      '.vp-sec-anim{will-change:transform,opacity;animation:vpTabIn .16s cubic-bezier(.22,1,.36,1)}' +
+      '@keyframes vpTabIn{from{opacity:.25;transform:translate3d(0,4px,0)}to{opacity:1;transform:translate3d(0,0,0)}}' +
+      '.vp-wcard,.vp-mcard{contain:layout style}' +
+      '@keyframes vpSnipeGlow{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.55),0 2px 8px rgba(0,0,0,.45)}50%{box-shadow:0 0 14px 2px rgba(245,158,11,.75),0 2px 8px rgba(0,0,0,.45)}}' +
+      '.vp-snipe-glow{animation:vpSnipeGlow 1.1s ease-in-out infinite}' +
+      '@keyframes vpWinSlideIn{0%{opacity:0;transform:translate3d(0,-20px,0) scale(.96)}15%{opacity:1;transform:translate3d(0,0,0) scale(1)}85%{opacity:1}100%{opacity:0;transform:translate3d(0,-12px,0) scale(.98)}}' +
+      '.vp-win-banner{position:fixed;top:50px;left:12px;right:12px;z-index:1000005;background:linear-gradient(135deg,#059669,#047857);border:1px solid #34d399;border-radius:12px;padding:10px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 10px 25px rgba(0,0,0,.65);pointer-events:none;animation:vpWinSlideIn 3.6s ease forwards}' +
+      '.vp-vip-pill{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:99px;font-size:10.5px;font-weight:800;background:rgba(245,158,11,.16);color:#fbbf24;border:1px solid rgba(245,158,11,.35)}' +
+      '.vp-box-card{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:9px;margin-bottom:8px;font-size:11.5px;line-height:1.45}' +
       '.vp-toast{position:fixed;bottom:74px;left:50%;transform:translate3d(-50%,0,0);z-index:1000002;background:#059669;color:#fff;padding:8px 16px;border-radius:99px;font-size:13px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.6);pointer-events:none;opacity:0;transition:opacity .22s ease;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;will-change:opacity}' +
       '.vp-ifr{position:fixed;bottom:0;right:0;width:360px;height:640px;opacity:.001;pointer-events:none;z-index:-1;border:0}';
     if (!styleEl.parentNode) d.head.appendChild(styleEl);
@@ -508,14 +531,12 @@
     var toast = d.createElement('div'); toast.className = 'vp-toast';
     var modalBg = d.createElement('div'); modalBg.className = 'vp-modal-bg';
     modalBg.onclick = function(e) { if (e.target === modalBg) modalBg.style.display = 'none'; };
-
     var splash = d.createElement('div');
     splash.className = 'vp-splash';
     splash.innerHTML =
       '<div class="vp-splash-badge">⚡</div>' +
-      '<div class="vp-splash-title">CARDSVIZLATI PRO</div>' +
+      '<div class="vp-splash-title">CARDSVIZLATI PRO VIP</div>' +
       '<div class="vp-splash-sub">戰情室與背景守護啟動中...</div>';
-
     root.append(bar, panel, modalBg, toast, splash);
     setTimeout(function() {
       if (splash && splash.parentNode) {
@@ -642,6 +663,7 @@
       stageIfr.src = path;
     }
 
+    // 啟動 90 秒背景常駐與鎖屏震動測試卡（零網路請求、不污染資料庫，半夜 0 標也能實測）
     function startBgKeepAliveTest() {
       var tid = 'TEST_BG';
       wl[tid] = {
@@ -662,7 +684,8 @@
         delete workers[tid];
       }
       setMini(false);
-      switchTab('watch');
+      applyVipTheme();
+    switchTab('watch');
       syncWorkers();
       if (workers[tid] && watchList.firstChild) {
         watchList.insertBefore(workers[tid].card, watchList.firstChild);
@@ -671,6 +694,7 @@
       notifyNative('🧪 背景常駐實測已啟動 (90秒)', '現在可切去滑 LINE 或鎖定螢幕 40 秒，倒數歸零時將發出得標震動通知！', false);
     }
 
+    // 內建分頁 1：🎯 搶標清單
     var watchStats = d.createElement('span');
     var watchEmpty = d.createElement('div');
     var watchList = d.createElement('div');
@@ -736,6 +760,249 @@
       updateCoreBadges();
     });
 
+
+    // 內建分頁 3：👑 頂級戰情中心（模擬演練・對手畫像・策略群組・戰報損益・快照回滾）
+    function runVipSimulationDrill() {
+      var drillIds = ['SIM_9001', 'SIM_9002', 'SIM_9003'];
+      var sampleCards = [
+        { id: 'SIM_9001', nm: '【演練】25th 噴火龍 PSA 10 模擬競標', m: 8500, prio: true, secOffset: 12000, price: 6200, who: 'snipe_master_88' },
+        { id: 'SIM_9002', nm: '【演練】閃耀鯉魚王 日版 模擬競標', m: 3200, prio: false, secOffset: 13000, price: 2150, who: 'steady_bidder' },
+        { id: 'SIM_9003', nm: '【演練】三神鳥 GX 繁中 模擬競標', m: 2400, prio: false, secOffset: 14000, price: 1500, who: 'whale_card' }
+      ];
+      sampleCards.forEach(function(sc) {
+        wl[sc.id] = {
+          id: sc.id, m: sc.m, nm: sc.nm, img: '', s: cfg.s,
+          auto: true, prio: sc.prio, snap: null, isSim: true,
+          simEndTs: Date.now() + sc.secOffset, simPrice: sc.price, simWho: sc.who
+        };
+      });
+      setMini(false);
+      switchTab('watch');
+      syncWorkers();
+      showToast('🎭 已啟動 3 卡同秒模擬演練（約 12 秒後觸發壓秒與結標）！', '#7c3aed');
+      notifyNative('🎭 VIP 模擬演練啟動', '已建立 3 張模擬競標卡，測試倒數提醒、同秒錯位與結標震動！', false);
+    }
+
+    registerTab('vip', '👑 頂級', 50, function(sec) {
+      renderVipTab(sec);
+    }, function(sec) {
+      renderVipTab(sec);
+    });
+
+    function renderVipTab(sec) {
+      sec.innerHTML = '';
+      var box = d.createElement('div');
+      box.style.cssText = 'display:flex;flex-direction:column;gap:10px;';
+
+      // 1. 模擬演練與視覺風格
+      var simCard = d.createElement('div');
+      simCard.className = 'vp-box-card';
+      simCard.innerHTML =
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
+          '<b style="color:#fbbf24;font-size:12.5px;">🎭 一鍵模擬演練 & 尊榮視覺</b>' +
+          '<span class="vp-vip-pill">VIP PRO</span>' +
+        '</div>' +
+        '<div style="color:#94a3b8;margin-bottom:8px;">不需等待真實競標，一鍵模擬多卡同秒結標、倒數震動與對手偷襲情境。</div>';
+      var simBtnRow = d.createElement('div'); simBtnRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
+      var bSim = d.createElement('button'); bSim.className = 'vp-btn vp-btn-purple'; bSim.textContent = '▶ 啟動 3 卡模擬演練';
+      bSim.onclick = runVipSimulationDrill;
+      var bClearSim = d.createElement('button'); bClearSim.className = 'vp-btn vp-btn-slate'; bClearSim.textContent = '清除演練卡';
+      bClearSim.onclick = function() {
+        Object.keys(wl).forEach(function(k) { if (wl[k] && wl[k].isSim) delete wl[k]; });
+        saveWl(); syncWorkers(); renderVipTab(sec);
+        showToast('已清除所有模擬演練卡', '#475569');
+      };
+      simBtnRow.append(bSim, bClearSim);
+
+      var styleLbl = d.createElement('div'); styleLbl.style.cssText = 'margin-top:8px;color:#cbd5e1;font-weight:700;';
+      styleLbl.textContent = '震動節奏風格：';
+      var vibeChips = d.createElement('div'); vibeChips.className = 'vp-chips';
+      [
+        { k: 'tactical', t: '戰術精準' },
+        { k: 'pulse', t: '雙重脈動' },
+        { k: 'ultra', t: '尊榮強震' }
+      ].forEach(function(opt) {
+        var ch = d.createElement('span');
+        ch.className = 'vp-chip' + (cfg.vibeStyle === opt.k ? ' sel' : '');
+        ch.textContent = opt.t;
+        ch.onclick = function() {
+          cfg.vibeStyle = opt.k; saveCfg();
+          triggerVipHapticAndTone('outbid');
+          renderVipTab(sec);
+          showToast('已切換震動節奏：' + opt.t);
+        };
+        vibeChips.appendChild(ch);
+      });
+
+      var themeLbl = d.createElement('div'); themeLbl.style.cssText = 'margin-top:8px;color:#cbd5e1;font-weight:700;';
+      themeLbl.textContent = '戰情室主題色票：';
+      var themeChips = d.createElement('div'); themeChips.className = 'vp-chips';
+      [
+        { k: 'obsidian', t: '曜石黑' },
+        { k: 'carbon', t: '碳纖維' },
+        { k: 'midnight', t: '深海夜' }
+      ].forEach(function(opt) {
+        var ch = d.createElement('span');
+        ch.className = 'vp-chip' + (cfg.themeMode === opt.k ? ' sel' : '');
+        ch.textContent = opt.t;
+        ch.onclick = function() {
+          cfg.themeMode = opt.k; saveCfg(); applyVipTheme(); renderVipTab(sec);
+          showToast('已套用主題：' + opt.t);
+        };
+        themeChips.appendChild(ch);
+      });
+
+      var fxRow = d.createElement('div'); fxRow.style.cssText = 'display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;';
+      var bGlow = d.createElement('button');
+      bGlow.className = 'vp-btn ' + (cfg.snipeGlow ? 'vp-btn-green' : 'vp-btn-slate');
+      bGlow.textContent = cfg.snipeGlow ? '✨ 最後10秒邊框微光：開' : '✨ 最後10秒邊框微光：關';
+      bGlow.onclick = function() { cfg.snipeGlow = !cfg.snipeGlow; saveCfg(); renderVipTab(sec); };
+      var bCeleb = d.createElement('button');
+      bCeleb.className = 'vp-btn ' + (cfg.winCelebration ? 'vp-btn-green' : 'vp-btn-slate');
+      bCeleb.textContent = cfg.winCelebration ? '🏆 得標慶祝橫幅：開' : '🏆 得標慶祝橫幅：關';
+      bCeleb.onclick = function() { cfg.winCelebration = !cfg.winCelebration; saveCfg(); renderVipTab(sec); };
+      fxRow.append(bGlow, bCeleb);
+
+      simCard.append(simBtnRow, styleLbl, vibeChips, themeLbl, themeChips, fxRow);
+
+      // 2. 多商品策略群組
+      var grpCard = d.createElement('div');
+      grpCard.className = 'vp-box-card';
+      grpCard.innerHTML = '<b style="color:#38bdf8;font-size:12.5px;">🧩 多商品連動策略群組</b><div style="color:#94a3b8;margin:3px 0 6px;">同組任一張得標或同組累計支出達上限，自動將同組其餘搶標卡轉為純看盤。</div>';
+      var grpNameInp = d.createElement('input');
+      grpNameInp.className = 'vp-dinp'; grpNameInp.placeholder = '群組名稱（如：噴火龍同款組）';
+      grpNameInp.style.cssText = 'width:100%;margin-bottom:5px;color:#f8fafc;';
+      var grpIdsInp = d.createElement('input');
+      grpIdsInp.className = 'vp-dinp'; grpIdsInp.placeholder = '綁定編號（以逗號分隔，如：101, 102, 103）';
+      grpIdsInp.style.cssText = 'width:100%;margin-bottom:5px;color:#fbbf24;';
+      var grpCapInp = d.createElement('input');
+      grpCapInp.type = 'number'; grpCapInp.className = 'vp-dinp'; grpCapInp.placeholder = '群組總預算上限 (NT$，可填 0 代表不限)';
+      grpCapInp.style.cssText = 'width:100%;margin-bottom:6px;color:#4ade80;';
+      var bAddGrp = d.createElement('button');
+      bAddGrp.className = 'vp-btn vp-btn-blue'; bAddGrp.style.width = '100%'; bAddGrp.textContent = '+ 建立連動策略群組';
+      bAddGrp.onclick = function() {
+        var gName = (grpNameInp.value || '').trim() || ('策略群組 #' + (strategyGroups.length + 1));
+        var ids = (grpIdsInp.value || '').split(/[\s,，]+/).map(function(x) { return x.trim(); }).filter(Boolean);
+        var maxB = Math.max(0, parseInt(grpCapInp.value, 10) || 0);
+        if (ids.length < 2) { showToast('請至少輸入 2 個商品編號以建立群組', '#d97706'); return; }
+        strategyGroups.push({ id: 'GRP_' + Date.now(), name: gName, ids: ids, stopOnWin: true, maxGroupBudget: maxB });
+        saveStrategyGroups();
+        renderVipTab(sec);
+        showToast('✅ 已建立策略群組「' + gName + '」');
+      };
+      grpCard.append(grpNameInp, grpIdsInp, grpCapInp, bAddGrp);
+
+      strategyGroups.forEach(function(g, gIdx) {
+        var row = d.createElement('div');
+        row.style.cssText = 'margin-top:6px;padding:6px 8px;background:#1e293b;border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:6px;';
+        row.innerHTML = '<div><b>' + g.name + '</b> <span style="color:#94a3b8;">[' + g.ids.join(', ') + ']</span>' + (g.maxGroupBudget ? (' · 總上限 $' + fmtNum(g.maxGroupBudget)) : ' · 得標即停火') + '</div>';
+        var bRm = d.createElement('button'); bRm.className = 'vp-btn vp-btn-red'; bRm.textContent = '✕';
+        bRm.onclick = function() { strategyGroups.splice(gIdx, 1); saveStrategyGroups(); renderVipTab(sec); };
+        row.appendChild(bRm);
+        grpCard.appendChild(row);
+      });
+
+      // 3. 對手行為畫像
+      var rivalCard = d.createElement('div');
+      rivalCard.className = 'vp-box-card';
+      var rivals = Object.keys(intelDB.bidders).map(function(k) { return getBidderProfile(k); }).filter(Boolean);
+      rivals.sort(function(a, b) { return (b.snipes + b.wins) - (a.snipes + a.wins); });
+      rivalCard.innerHTML = '<b style="color:#c084fc;font-size:12.5px;">🕵️ 對手行為畫像（前 6 名活躍出價者）</b>';
+      if (!rivals.length) {
+        rivalCard.innerHTML += '<div style="color:#94a3b8;margin-top:4px;">尚無足夠出價對手紀錄，監控競標進行時會自動建檔。</div>';
+      } else {
+        rivals.slice(0, 6).forEach(function(rv) {
+          var rDiv = d.createElement('div');
+          rDiv.style.cssText = 'margin-top:5px;padding-top:5px;border-top:1px dashed #334155;display:flex;justify-content:space-between;gap:6px;';
+          rDiv.innerHTML =
+            '<div><b style="color:#f8fafc;">' + rv.name + '</b> <span style="color:#fbbf24;">' + rv.archetype + '</span><div style="color:#94a3b8;">出價 ' + rv.bids + ' 次 · 得標 ' + rv.wins + ' 次 · 尾盤偷襲率 ' + rv.snipeRate + '%</div></div>' +
+            '<div style="text-align:right;color:#38bdf8;font-weight:800;">最高 $' + fmtNum(rv.maxP) + '</div>';
+          rivalCard.appendChild(rDiv);
+        });
+      }
+
+      // 4. 戰報與損益彙整
+      var logCard = d.createElement('div');
+      logCard.className = 'vp-box-card';
+      var wins = tradeLog.filter(function(x) { return x.type === 'WIN'; });
+      var misses = tradeLog.filter(function(x) { return x.type === 'MISS'; });
+      var savedSum = wins.reduce(function(acc, x) { return acc + Math.max(0, x.diff || 0); }, 0);
+      var spentSum = wins.reduce(function(acc, x) { return acc + (x.price || 0); }, 0);
+      logCard.innerHTML =
+        '<b style="color:#4ade80;font-size:12.5px;">📊 戰報與損益自動彙整</b>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:6px 0;text-align:center;background:#1e293b;padding:6px;border-radius:6px;">' +
+          '<div>得標<div style="color:#4ade80;font-weight:800;">' + wins.length + ' 筆</div></div>' +
+          '<div>錯失<div style="color:#f87171;font-weight:800;">' + misses.length + ' 筆</div></div>' +
+          '<div>累計省下<div style="color:#fbbf24;font-weight:800;">$' + fmtNum(savedSum) + '</div></div>' +
+        '</div>' +
+        '<div style="color:#94a3b8;margin-bottom:6px;">已得標總成交額：NT$ ' + fmtNum(spentSum) + '</div>';
+
+      tradeLog.slice(0, 8).forEach(function(tl) {
+        var row = d.createElement('div');
+        var badgeCol = tl.type === 'WIN' ? '#4ade80' : (tl.type === 'MISS' ? '#f87171' : '#38bdf8');
+        row.style.cssText = 'padding:4px 0;border-top:1px dashed #334155;display:flex;justify-content:space-between;gap:6px;';
+        row.innerHTML =
+          '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><b style="color:' + badgeCol + ';">[' + tl.type + ']</b> ' + tl.nm + '</span>' +
+          '<span style="color:#fbbf24;font-weight:800;flex-shrink:0;">$' + fmtNum(tl.price) + '</span>';
+        logCard.appendChild(row);
+      });
+
+      var logBtnRow = d.createElement('div'); logBtnRow.style.cssText = 'display:flex;gap:6px;margin-top:8px;';
+      var bExpCsv = d.createElement('button'); bExpCsv.className = 'vp-btn vp-btn-gold'; bExpCsv.style.flex = '1'; bExpCsv.textContent = '📄 匯出戰報 CSV';
+      bExpCsv.onclick = function() {
+        var csv = '日期,時間,編號,商品,類型,金額,頂標,價差,備註
+' + tradeLog.map(function(r) {
+          return [r.date, r.ts, r.id, '"' + String(r.nm || '').replace(/"/g, '""') + '"', r.type, r.price, r.cap, r.diff, '"' + String(r.note || '').replace(/"/g, '""') + '"'].join(',');
+        }).join('
+');
+        try {
+          var blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = d.createElement('a'); a.href = url; a.download = 'vizlati_vip_report_' + new Date().toISOString().slice(0, 10) + '.csv';
+          d.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function() { URL.revokeObjectURL(url); }, 1200);
+          showToast('✅ 已匯出戰報 CSV！');
+        } catch (e) { showToast('⚠️ 匯出失敗', '#dc2626'); }
+      };
+      var bClrLog = d.createElement('button'); bClrLog.className = 'vp-btn vp-btn-slate'; bClrLog.textContent = '清空戰報';
+      bClrLog.onclick = function() {
+        tradeLog = []; ls.setItem('vp_vip_tradelog_v1', '[]'); renderVipTab(sec);
+      };
+      logBtnRow.append(bExpCsv, bClrLog);
+      logCard.appendChild(logBtnRow);
+
+      // 5. 設定快照與一鍵回滾
+      var snapCard = d.createElement('div');
+      snapCard.className = 'vp-box-card';
+      snapCard.innerHTML = '<b style="color:#fbbf24;font-size:12.5px;">⏪ 設定快照與一鍵回滾</b><div style="color:#94a3b8;margin:3px 0 6px;">修改參數或搶標單前可存快照，異常時一鍵還原。</div>';
+      var bSaveSnap = d.createElement('button'); bSaveSnap.className = 'vp-btn vp-btn-gold'; bSaveSnap.style.width = '100%'; bSaveSnap.textContent = '+ 立即建立目前設定快照';
+      bSaveSnap.onclick = function() {
+        createSnapshot('手動快照 (' + nowTimeStr() + ')');
+        renderVipTab(sec);
+        showToast('✅ 已建立設定快照！');
+      };
+      snapCard.appendChild(bSaveSnap);
+
+      snapshots.slice(0, 5).forEach(function(sp, sIdx) {
+        var sRow = d.createElement('div');
+        sRow.style.cssText = 'margin-top:6px;padding:6px 8px;background:#1e293b;border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:6px;';
+        sRow.innerHTML = '<div><b>' + sp.label + '</b><div style="color:#94a3b8;font-size:10.5px;">' + sp.time + '</div></div>';
+        var bRest = d.createElement('button'); bRest.className = 'vp-btn vp-btn-green'; bRest.textContent = '回滾';
+        bRest.onclick = function() {
+          if (restoreSnapshot(sIdx)) {
+            renderVipTab(sec);
+            showToast('⏪ 已回滾至快照：' + sp.label);
+          }
+        };
+        sRow.appendChild(bRest);
+        snapCard.appendChild(sRow);
+      });
+
+      box.append(simCard, grpCard, rivalCard, logCard, snapCard);
+      sec.appendChild(box);
+    }
+
+    // 內建分頁 2：⚙️ 設定與跨 App 備份系統
     registerTab('cfg', '⚙️ 設定', 99, null, function(sec) {
       renderCfgTab(sec);
     });
@@ -760,7 +1027,7 @@
       }
       return {
         app: 'CARDSVIZLATI_PRO_BACKUP',
-        ver: 6.4,
+        ver: 6.5,
         exportedAt: new Date().toISOString(),
         keysCount: Object.keys(data).length,
         storage: data
@@ -987,6 +1254,261 @@
       sec.appendChild(wrap);
     }
 
+
+    // === VIP 頂級會員引擎：策略群組、對手畫像、智慧頂標建議、自訂震動與音效、戰報損益、快照回滾 ===
+    var strategyGroups = [];
+    try { strategyGroups = JSON.parse(ls.getItem('vp_vip_groups_v1') || '[]') || []; } catch (e) { strategyGroups = []; }
+    if (!Array.isArray(strategyGroups)) strategyGroups = [];
+
+    function saveStrategyGroups() {
+      try { ls.setItem('vp_vip_groups_v1', JSON.stringify(strategyGroups)); } catch (e) {}
+    }
+
+    var tradeLog = [];
+    try { tradeLog = JSON.parse(ls.getItem('vp_vip_tradelog_v1') || '[]') || []; } catch (e) { tradeLog = []; }
+    if (!Array.isArray(tradeLog)) tradeLog = [];
+
+    function appendTradeLog(entry) {
+      if (!entry) return;
+      tradeLog.unshift({
+        ts: entry.ts || nowTimeStr(),
+        date: new Date().toISOString().slice(0, 10),
+        id: String(entry.id || ''),
+        nm: String(entry.nm || '').slice(0, 32),
+        type: entry.type || 'BID', // 'WIN' | 'MISS' | 'BID' | 'DIRECT'
+        price: Number(entry.price) || 0,
+        cap: Number(entry.cap) || 0,
+        diff: Number(entry.diff) || 0,
+        note: String(entry.note || '')
+      });
+      if (tradeLog.length > 200) tradeLog.length = 200;
+      try { ls.setItem('vp_vip_tradelog_v1', JSON.stringify(tradeLog)); } catch (e) {}
+    }
+
+    var snapshots = [];
+    try { snapshots = JSON.parse(ls.getItem('vp_vip_snaps_v1') || '[]') || []; } catch (e) { snapshots = []; }
+    if (!Array.isArray(snapshots)) snapshots = [];
+
+    function createSnapshot(label) {
+      var cleanWl = {};
+      Object.keys(wl).forEach(function(k) {
+        if (wl[k] && !wl[k].isSim && !wl[k].isBgTest) cleanWl[k] = JSON.parse(JSON.stringify(wl[k]));
+      });
+      snapshots.unshift({
+        id: 'SNAP_' + Date.now(),
+        time: new Date().toLocaleString('zh-TW', { hour12: false }),
+        label: label || ('自動快照 #' + (snapshots.length + 1)),
+        cfg: JSON.parse(JSON.stringify(cfg)),
+        wl: cleanWl,
+        groups: JSON.parse(JSON.stringify(strategyGroups))
+      });
+      if (snapshots.length > 15) snapshots.length = 15;
+      try { ls.setItem('vp_vip_snaps_v1', JSON.stringify(snapshots)); } catch (e) {}
+    }
+
+    function restoreSnapshot(idx) {
+      var sp = snapshots[idx];
+      if (!sp) return false;
+      Object.keys(sp.cfg || {}).forEach(function(k) {
+        if (cfg[k] !== undefined) cfg[k] = sp.cfg[k];
+      });
+      saveCfg();
+      Object.keys(wl).forEach(function(k) { delete wl[k]; });
+      Object.keys(sp.wl || {}).forEach(function(k) { wl[k] = sp.wl[k]; });
+      saveWl();
+      strategyGroups = Array.isArray(sp.groups) ? JSON.parse(JSON.stringify(sp.groups)) : [];
+      saveStrategyGroups();
+      syncWorkers();
+      emit('wlChange');
+      return true;
+    }
+
+    // 自訂事件震動節奏 + WebAudio 輕量提示音
+    function triggerVipHapticAndTone(kind) {
+      var pattern = [120, 60, 120];
+      var freq = 740;
+      var dur = 0.12;
+      if (kind === 'outbid') {
+        pattern = cfg.vibeStyle === 'ultra' ? [180, 70, 180, 70, 260] : (cfg.vibeStyle === 'pulse' ? [140, 80, 140] : [110, 60, 110]);
+        freq = 880;
+        dur = 0.16;
+      } else if (kind === 'countdown') {
+        pattern = cfg.vibeStyle === 'ultra' ? [90, 50, 90, 50, 160] : [80, 50, 120];
+        freq = 660;
+        dur = 0.11;
+      } else if (kind === 'newitem') {
+        pattern = cfg.vibeStyle === 'ultra' ? [70, 50, 70, 50, 70] : [70, 60, 90];
+        freq = 587;
+        dur = 0.1;
+      } else if (kind === 'win') {
+        pattern = [100, 60, 100, 60, 240];
+        freq = 987;
+        dur = 0.22;
+      }
+      try {
+        if (navigator.vibrate) navigator.vibrate(pattern);
+      } catch (e) {}
+      try {
+        var AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          var ctx = new AudioCtx();
+          var osc = ctx.createOscillator();
+          var gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime);
+          gain.gain.setValueAtTime(0.03, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + dur + 0.02);
+          setTimeout(function() { try { ctx.close(); } catch (e2) {} }, 400);
+        }
+      } catch (e) {}
+    }
+
+    function playWinCelebrationBanner(titleText, subText) {
+      if (!cfg.winCelebration) return;
+      var oldC = d.getElementById('vp-win-celeb');
+      if (oldC) oldC.remove();
+      var el = d.createElement('div');
+      el.id = 'vp-win-celeb';
+      el.className = 'vp-win-banner';
+      el.innerHTML =
+        '<div style="font-size:22px;">🏆</div>' +
+        '<div style="flex:1;min-width:0;">' +
+          '<div style="font-size:13px;font-weight:900;color:#fff;">' + (titleText || '恭喜成功得標！') + '</div>' +
+          '<div style="font-size:11px;color:#d1fae5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + (subText || '') + '</div>' +
+        '</div>';
+      root.appendChild(el);
+      setTimeout(function() {
+        if (el && el.parentNode) {
+          el.classList.add('hide');
+          setTimeout(function() { if (el && el.parentNode) el.remove(); }, 450);
+        }
+      }, 3600);
+    }
+
+    // 對手行為畫像分析
+    function getBidderProfile(who) {
+      var w = cleanWho(who);
+      if (!w) return null;
+      var b = intelDB.bidders[w.toLowerCase()];
+      if (!b) return { name: w, archetype: '觀察樣本不足', wins: 0, bids: 0, snipes: 0, maxP: 0, snipeRate: 0, lastNm: '' };
+      var totalActs = Math.max(1, (b.bids || 0) + (b.wins || 0));
+      var snipeRate = Math.round(((b.snipes || 0) / totalActs) * 100);
+      var archetype = '穩健跟價型';
+      if (snipeRate >= 50 || (b.snipes || 0) >= 3) archetype = '⚡ 尾盤偷襲型';
+      else if ((b.bids || 0) >= 5 && snipeRate < 25) archetype = '📈 逐步墊高型';
+      else if ((b.wins || 0) >= 3 && (b.maxP || 0) >= 3000) archetype = '💎 高預算重砲型';
+      return {
+        name: b.name || w,
+        archetype: archetype,
+        wins: b.wins || 0,
+        bids: b.bids || 0,
+        snipes: b.snipes || 0,
+        maxP: b.maxP || 0,
+        snipeRate: snipeRate,
+        lastNm: b.lastNm || ''
+      };
+    }
+
+    // 智慧頂標與風險建議引擎
+    function getSmartBidAdvice(title, curPrice, capPrice, secLeft) {
+      var stat = calcPriceStats(title, true, false);
+      var base = curPrice > 0 ? curPrice : 0;
+      if (!stat || stat.count === 0) {
+        var fallbackCap = base > 0 ? Math.round(base * 1.2) : 1500;
+        return {
+          hasData: false,
+          suggestedCap: fallbackCap,
+          riskLevel: base > 0 && capPrice > 0 && capPrice > base * 1.45 ? '高風險（追價幅度大）' : '中立（缺乏歷史樣本）',
+          tip: '尚無同款真實成交紀錄，建議先設保守頂標 $' + fmtNum(fallbackCap) + ' 並搭配尾刀壓秒。'
+        };
+      }
+      var suggested = Math.round(stat.avg * 1.05);
+      if (base > 0 && suggested <= base) suggested = base + Math.max(100, Math.round(base * 0.08));
+      var riskLevel = '低風險（低於均價）';
+      if (capPrice > 0) {
+        if (capPrice > stat.max * 1.1) riskLevel = '⚠️ 高風險（高於歷史最高 $' + fmtNum(stat.max) + '）';
+        else if (capPrice > stat.avg * 1.15) riskLevel = '⚡ 中高風險（高於均價 15%+）';
+        else riskLevel = '✅ 穩健區間（貼近歷史均價）';
+      }
+      var urgencyTip = (secLeft !== undefined && secLeft <= 30) ? '結標倒數中，建議嚴守頂標避免情緒加價。' : '距離結標尚有時間，可先觀察對手出價節奏。';
+      return {
+        hasData: true,
+        sampleCount: stat.count,
+        avg: stat.avg,
+        min: stat.min,
+        max: stat.max,
+        suggestedCap: suggested,
+        riskLevel: riskLevel,
+        tip: '歷史均價 $' + fmtNum(stat.avg) + '，建議頂標約 $' + fmtNum(suggested) + '。' + urgencyTip
+      };
+    }
+
+    // 多商品策略群組連動檢查（同組任一商品得標或同組累計支出達上限，自動將同組其餘自動搶標轉為純看盤）
+    function enforceStrategyGroups(triggerId, triggerPrice) {
+      if (!strategyGroups.length) return;
+      var changed = false;
+      strategyGroups.forEach(function(grp) {
+        if (!grp || !Array.isArray(grp.ids) || grp.ids.indexOf(String(triggerId)) === -1) return;
+        var wonInGroup = grp.ids.some(function(gid) {
+          var gItem = wl[gid];
+          var gWorker = workers[gid];
+          var gWinner = cleanWho((gItem && gItem.snap && gItem.snap.who) || (gWorker && gWorker.liveWho) || '');
+          var isWon = Boolean(cfg.u && gWinner && gWinner.toLowerCase().indexOf(cfg.u.toLowerCase()) !== -1);
+          var isEnded = Boolean((gItem && gItem.snap) || (gWorker && gWorker.ended));
+          return isEnded && isWon;
+        });
+        var spentSum = 0;
+        grp.ids.forEach(function(gid) {
+          var gItem = wl[gid];
+          var gWorker = workers[gid];
+          var gWinner = cleanWho((gItem && gItem.snap && gItem.snap.who) || (gWorker && gWorker.liveWho) || '');
+          var isWon = Boolean(cfg.u && gWinner && gWinner.toLowerCase().indexOf(cfg.u.toLowerCase()) !== -1);
+          var gPrice = (gItem && gItem.snap && gItem.snap.p) || (gWorker && gWorker.lp) || 0;
+          if (isWon && gPrice > 0) spentSum += gPrice;
+        });
+
+        var shouldPausePeers = (grp.stopOnWin && wonInGroup) || (grp.maxGroupBudget > 0 && spentSum >= grp.maxGroupBudget);
+        if (shouldPausePeers) {
+          grp.ids.forEach(function(gid) {
+            if (gid !== String(triggerId) && wl[gid] && wl[gid].auto !== false && !wl[gid].snap) {
+              wl[gid].auto = false;
+              changed = true;
+            }
+          });
+          if (changed) {
+            showToast('🧩 策略群組「' + grp.name + '」已觸發聯動停火，其餘同組卡片轉為純看盤', '#7c3aed');
+          }
+        }
+      });
+      if (changed) {
+        saveWl();
+        syncWorkers();
+        emit('wlChange');
+      }
+    }
+
+    // 主題與視覺特效套用
+    function applyVipTheme() {
+      var panelBg = '#0b0f19', cardBg = '#1e293b', metricBg = '#0f172a', tabBg = '#161f33';
+      if (cfg.themeMode === 'carbon') {
+        panelBg = '#09090b'; cardBg = '#18181b'; metricBg = '#09090b'; tabBg = '#111113';
+      } else if (cfg.themeMode === 'midnight') {
+        panelBg = '#050816'; cardBg = '#111827'; metricBg = '#070b19'; tabBg = '#0c1222';
+      }
+      var themeStyle = d.getElementById('vp-vip-theme-el') || d.createElement('style');
+      themeStyle.id = 'vp-vip-theme-el';
+      themeStyle.textContent =
+        '.vp-panel{background:' + panelBg + '!important}' +
+        '.vp-tabs{background:' + tabBg + '!important}' +
+        '.vp-wcard,.vp-mcard,.vp-modal{background:' + cardBg + '!important}' +
+        '.vp-metrics,.vp-statbar,.vp-inp,.vp-dinp{background:' + metricBg + '!important}';
+      if (!themeStyle.parentNode) d.head.appendChild(themeStyle);
+    }
+
     function isAuctionEnded(id) {
       var sid = String(id || '');
       if (!sid) return false;
@@ -997,6 +1519,7 @@
       return false;
     }
 
+    // === 主控台直接出價引擎（自訂加價 ＋ 指定金額 ＋ 頂標攔截 ＋ 狀態同步與二次確認）===
     var directBidState = {};
 
     function getDirectStep(k) {
@@ -1072,6 +1595,7 @@
       try { inp.focus(); } catch (e) {}
       try { inp.dispatchEvent(new iDoc.FocusEvent('focusin', { bubbles: true })); } catch (e) {}
 
+      // 先清空再逐字模擬按鍵與輸入事件，確保 React / 受控元件狀態同步
       dispatchNativeInputValue(iWin, inp, '');
       var idx = 0;
       function typeNextChar() {
@@ -1127,16 +1651,19 @@
         var inpNow = findBidInput(dcNow) || inp;
         var btnTxt = (btnNow && btnNow.textContent) || '';
 
+        // 只要目前價格已跳升到 >= bidVal，或出現「出價成功」／「最高出價者」已更新，即代表伺服器已成功吃單
         if (txtNow.indexOf('出價成功') !== -1 || (curPNow > 0 && curPNow >= bidVal)) {
           done(true, txtNow, curPNow);
           return;
         }
 
+        // 若還在「出價中...」或尚未出現結果且還有重試次數，繼續輪詢等待
         if (leftAttempts > 0 && (/出價中/.test(btnTxt) || txtNow.indexOf('出價必須高於目前價格') === -1)) {
           waitBidOutcome(win, inpNow, btnNow, bidVal, leftAttempts - 1, done);
           return;
         }
 
+        // 若畫面出現「出價必須高於目前價格」且還有重試次數，重填數值再補按一次
         if (leftAttempts > 0 && txtNow.indexOf('出價必須高於目前價格') !== -1 && inpNow && btnNow && btnNow.isConnected && !btnNow.disabled) {
           simulateUserTyping(win, inpNow, bidVal, function() {
             setTimeout(function() {
@@ -1185,12 +1712,14 @@
         return;
       }
 
+      // 1. 防自頂攔截
       var leader = getCurrentLeader(sid);
       if (cfg.u && leader && leader.toLowerCase().indexOf(cfg.u.toLowerCase()) !== -1) {
         showToast('🛡️ 目前最高出價者已是你的帳號，已自動防自頂', '#2563eb');
         return;
       }
 
+      // 2. 計算欲送出金額
       var curP = getCurrentLivePrice(sid);
       var addVal = Math.max(1, parseInt(opts.addAmt, 10) || getDirectStep(sid) || 100);
       var targetBid = opts.exactBid ? (parseInt(opts.exactBid, 10) || 0) : (curP > 0 ? (curP + addVal) : addVal);
@@ -1204,6 +1733,7 @@
         return;
       }
 
+      // 3. 頂標攔截（超過設定頂標 item.m 直接擋下）
       if (item.m > 0 && targetBid > item.m) {
         showToast('🛑 頂標攔截！出價 $' + fmtNum(targetBid) + ' 超過頂標上限 $' + fmtNum(item.m), '#dc2626');
         return;
@@ -1212,6 +1742,7 @@
       st.busy = true;
       st.lastTs = now;
 
+      // 若仍在省電待命未掛載 iframe，先喚醒並掛載背景頁
       if (!w.ifr) {
         w.forceWake = true;
         mountWorkerIframe(sid, w);
@@ -1227,6 +1758,7 @@
         var inp = (w.inpEl && w.inpEl.isConnected) ? w.inpEl : findBidInput(dc);
         var btn = (w.btnEl && w.btnEl.isConnected) ? w.btnEl : findBidButton(dc);
 
+        // 取得背景頁最新即時價格與領先者，再次執行防自頂與頂標攔截複檢
         if (dc && dc.body) {
           var tx = dc.body.innerText || '';
           if (tx.indexOf('不在進行中') !== -1) {
@@ -1268,6 +1800,7 @@
             if (tStr.indexOf('出價成功') !== -1 || (newPrice && newPrice >= targetBid)) {
               showToast('✅ 主控台出價成功 $' + fmtNum(targetBid) + ' (#' + sid + ')', '#059669');
               pushIntelFeed('MY', '✅ 主控台直出成功：' + item.nm.slice(0, 14) + ' 出價 $' + fmtNum(targetBid), sid, targetBid);
+              appendTradeLog({ id: sid, nm: item.nm, type: 'DIRECT', price: targetBid, cap: item.m, diff: item.m > 0 ? (item.m - targetBid) : 0, note: '主控台直接出價' });
             } else if (tStr.indexOf('出價必須高於目前價格') !== -1) {
               showToast('⚠️ 網站仍判定出價未高於目前價格（請至原頁確認金額）', '#d97706');
             } else {
@@ -1314,12 +1847,19 @@
         '<div style="font-size:12px;color:#fbbf24;">' + (baseP > 0 ? '目前價格：NT$ ' + fmtNum(baseP) : '商品編號：#' + sid) + '</div>';
       hdr.append(tb.box, hInfo);
 
+      var liveLeader = getCurrentLeader(sid);
+      var bidderProf = getBidderProfile(liveLeader);
+      var adviceObj = getSmartBidAdvice(cardTitle, baseP, initBid, workers[sid] ? workers[sid].sec : 999);
       var intelHint = d.createElement('div');
-      intelHint.style.cssText = 'background:#0f172a;border:1px solid #334155;border-radius:7px;padding:7px 9px;margin-bottom:10px;font-size:11px;line-height:1.45;';
+      intelHint.style.cssText = 'background:#0f172a;border:1px solid #334155;border-radius:7px;padding:8px 9px;margin-bottom:10px;font-size:11px;line-height:1.5;';
+      var profLine = bidderProf
+        ? ('<div style="margin-top:4px;color:#c084fc;">🕵️ 最高出價者 <b>' + bidderProf.name + '</b>：' + bidderProf.archetype + '（偷襲率 ' + bidderProf.snipeRate + '% · 最高 $' + fmtNum(bidderProf.maxP) + '）</div>')
+        : '';
+      var advLine = '<div style="margin-top:4px;color:#4ade80;">🧠 <b>智慧建議：</b>' + adviceObj.tip + ' <span style="color:#fbbf24;">[' + adviceObj.riskLevel + ']</span></div>';
       if (refStat && refStat.count > 0) {
-        intelHint.innerHTML = '📡 <b style="color:#38bdf8;">情報站真實成交參考 (' + refStat.count + '筆)：</b>均價 <b style="color:#fbbf24;">NT$ ' + fmtNum(refStat.avg) + '</b>（最低 $' + fmtNum(refStat.min) + ' ~ 最高 $' + fmtNum(refStat.max) + '）';
+        intelHint.innerHTML = '📡 <b style="color:#38bdf8;">情報站真實成交 (' + refStat.count + '筆)：</b>均價 <b style="color:#fbbf24;">NT$ ' + fmtNum(refStat.avg) + '</b>（最低 $' + fmtNum(refStat.min) + ' ~ 最高 $' + fmtNum(refStat.max) + '）' + advLine + profLine;
       } else {
-        intelHint.innerHTML = '📡 <span style="color:#94a3b8;">情報站尚無同款真實成交紀錄（已自動排除無人出價流標品）</span>';
+        intelHint.innerHTML = '📡 <span style="color:#94a3b8;">情報站尚無同款真實成交紀錄（已自動排除無人出價流標品）</span>' + advLine + profLine;
       }
 
       var modeRow = d.createElement('div'); modeRow.style.cssText = 'display:flex;gap:6px;margin-bottom:10px;';
@@ -1346,6 +1886,13 @@
         avgChip.textContent = '套用均價 $' + fmtNum(refStat.avg);
         avgChip.onclick = function() { inp.value = String(refStat.avg); };
         chips.appendChild(avgChip);
+      }
+      if (adviceObj && adviceObj.suggestedCap > 0) {
+        var smartChip = d.createElement('span'); smartChip.className = 'vp-chip';
+        smartChip.style.borderColor = '#4ade80'; smartChip.style.color = '#4ade80';
+        smartChip.textContent = '🧠 建議頂標 $' + fmtNum(adviceObj.suggestedCap);
+        smartChip.onclick = function() { inp.value = String(adviceObj.suggestedCap); };
+        chips.appendChild(smartChip);
       }
       [100, 300, 500, 1000, 3000].forEach(function(addV) {
         var c = d.createElement('span'); c.className = 'vp-chip'; c.textContent = '+' + fmtNum(addV);
@@ -1506,6 +2053,7 @@
         var estSec = w.ifr ? w.sec : (w.apiEndTs ? Math.max(0, Math.ceil((w.apiEndTs - now) / 1000)) : 9999999);
         if (!w.ifr) w.sec = estSec;
 
+        // 未知結標時間的編號在加入 2.5 秒後即自動掛載檢查真偽
         var unknownTooLong = (!w.apiEndTs && (now - w.createdAt > 2500));
         if (w.forceWake || estSec <= cfg.lazySec || unknownTooLong) {
           candidates.push({ k: k, w: w, prio: it.prio ? 1 : 0, sec: estSec });
@@ -1657,6 +2205,7 @@
 
           actRow.append(bPrio, bEdit, bPlus, bToggle, bOpen, bDel);
 
+          // 主控台直接出價列（自訂加價 ＋ 指定金額直出 ＋ 頂標攔截）
           var directRow = d.createElement('div');
           directRow.className = 'vp-direct-row';
 
@@ -1779,6 +2328,7 @@
       }, holdMs);
     }
 
+    // 每日簽到與得標彈窗極速關閉（支援首頁 MutationObserver 50ms 瞬關）
     var lastSignDismiss = 0, stageSignObs = null, signObsTimer = 0;
     function dismissModalsLight(doc, isStage, now) {
       if (!doc || !doc.body) return;
@@ -1938,6 +2488,55 @@
         if (o.bPrio.className !== prioCls) o.bPrio.className = prioCls;
         if (o.bPrio.textContent !== prioTxt) o.bPrio.textContent = prioTxt;
 
+        // -1. 模擬演練卡（本地計時，零網路請求）
+        if (item.isSim && !item.snap) {
+          var remSimMs = (item.simEndTs || 0) - now;
+          if (remSimMs <= 0) {
+            o.ended = true;
+            o.sec = 0;
+            var wonSim = Boolean(isPrio || (item.simPrice + 10 <= item.m));
+            var finalSimP = wonSim ? Math.min(item.m, (item.simPrice || 1500) + 10) : (item.simPrice || 1500);
+            item.snap = { p: finalSimP, who: wonSim ? cfg.u : (item.simWho || 'rival_pro') };
+            if (wonSim) {
+              notifyNative('🎉 恭喜成功得標（演練）！', item.nm + ' 成交 NT$ ' + fmtNum(finalSimP), true);
+              playWinCelebrationBanner('🏆 模擬演練得標！', item.nm + ' · NT$ ' + fmtNum(finalSimP));
+              appendTradeLog({ id: k, nm: item.nm, type: 'WIN', price: finalSimP, cap: item.m, diff: Math.max(0, item.m - finalSimP), note: 'VIP 模擬演練' });
+              enforceStrategyGroups(k, finalSimP);
+            } else {
+              appendTradeLog({ id: k, nm: item.nm, type: 'MISS', price: finalSimP, cap: item.m, diff: finalSimP - item.m, note: 'VIP 模擬演練錯失' });
+            }
+          } else {
+            syncCardActionMode(o, 'bgtest');
+            activeCnt++;
+            var simSec = Math.ceil(remSimMs / 1000);
+            o.sec = simSec;
+            var simCd = simSec + 's';
+            if (simSec < minSec) { minSec = simSec; minCdStr = simCd; }
+            if (simSec <= 10) urgentAlert = '🎭 演練倒數 ' + simCd + ' · ' + item.nm.slice(0, 10);
+            if ((simSec === 10 || simSec === 5) && (!o.notifiedSimCd || !o.notifiedSimCd[simSec])) {
+              o.notifiedSimCd = o.notifiedSimCd || {};
+              o.notifiedSimCd[simSec] = true;
+              notifyNative('⏳ 結標倒數 ' + simSec + ' 秒（演練）！', item.nm + ' · NT$ ' + fmtNum(item.simPrice || 0), true);
+            }
+            var simGlow = Boolean(cfg.snipeGlow && simSec <= 10);
+            var simCardCls = 'vp-wcard' + (simGlow ? ' vp-snipe-glow' : '');
+            if (o.card.className !== simCardCls) o.card.className = simCardCls;
+            var simKey = 'SIM|' + simSec + '|' + (simGlow ? 1 : 0);
+            if (o.cacheKey !== simKey) {
+              o.cacheKey = simKey;
+              o.card.style.borderLeftColor = isPrio ? '#a855f7' : '#f59e0b';
+              o.statusEl.style.background = '#7c3aed';
+              o.statusEl.style.color = '#fff';
+              o.statusEl.textContent = '🎭 模擬演練進行中' + (isPrio ? '（⭐優先保送）' : '（一般順位）');
+              o.mPrice.innerHTML = '模擬出價<div class="vp-mval">NT$ ' + fmtNum(item.simPrice || 0) + '</div><div style="color:#c084fc;">對手: ' + (item.simWho || 'rival') + '</div>';
+              o.mCd.innerHTML = '演練倒數<div class="vp-mval" style="color:' + (simSec <= 10 ? '#f87171' : '#fbbf24') + ';">' + simCd + '</div>';
+              o.mTarget.innerHTML = '設定頂標<div class="vp-mval">NT$ ' + fmtNum(item.m) + '</div>';
+            }
+            continue;
+          }
+        }
+
+        // 0. 專屬 90 秒背景常駐與鎖屏實測卡
         if (item.isBgTest && !item.snap) {
           var remTestMs = (item.testEndTs || 0) - now;
           if (remTestMs <= 0) {
@@ -1969,6 +2568,7 @@
           }
         }
 
+        // 1. 已結標或無效編號快照態
         if (item.snap && !o.ifr) {
           o.needSlot = false;
           if (!o.imgOk && !item.snap.invalid && !item.snap.testDone) {
@@ -2010,6 +2610,7 @@
           continue;
         }
 
+        // 2. 省電待命態（距離結標 > 3 分鐘，免開背景 Iframe）
         if (!o.ifr) {
           syncCardActionMode(o, 'active');
           activeCnt++;
@@ -2038,10 +2639,12 @@
           continue;
         }
 
+        // 3. 背景 Iframe 熱機實戰態
         var win = null, dc = null;
         try { win = o.ifr.contentWindow; dc = win && win.document; } catch (e) {}
         var tx = (dc && dc.body) ? (dc.body.innerText || '') : '';
 
+        // 精準攔截不存在或已被移除之無效編號（避免卡死在省電待命畫面）
         if (tx && /競標商品不存在|這個商品可能已被移除|找不到該競標/.test(tx)) {
           o.ended = true;
           o.needSlot = false;
@@ -2052,6 +2655,7 @@
           continue;
         }
 
+        // 網頁尚在載入中：保持 activeCnt 計數不斷線，並即時更新狀態為載入中
         if (!tx || tx.indexOf('$') === -1) {
           syncCardActionMode(o, 'active');
           activeCnt++;
@@ -2168,7 +2772,14 @@
               (isMe ? '🏆 恭喜得標：' : '🏁 結標紀錄：') + item.nm.slice(0, 14) + (endWinner ? (' 成交 $' + fmtNum(p) + ' (' + endWinner + ')') : ' 流標未售'),
               k, p
             );
-            if (isMe) notifyNative('🎉 恭喜成功得標！', item.nm + ' 得標價 NT$ ' + fmtNum(p), true);
+            if (isMe) {
+              notifyNative('🎉 恭喜成功得標！', item.nm + ' 得標價 NT$ ' + fmtNum(p), true);
+              playWinCelebrationBanner('🎉 恭喜成功得標！', item.nm + ' · 成交 NT$ ' + fmtNum(p));
+              appendTradeLog({ id: k, nm: item.nm, type: 'WIN', price: p, cap: item.m, diff: Math.max(0, item.m - p), note: '自動壓秒得標' });
+              enforceStrategyGroups(k, p);
+            } else if (isAuto) {
+              appendTradeLog({ id: k, nm: item.nm, type: 'MISS', price: p, cap: item.m, diff: p - item.m, note: endWinner ? ('對手 ' + endWinner + ' 得標') : '流標未售' });
+            }
           }
           if (now - o.endTick > 1800 && o.ifr) {
             item.snap = { p: p, who: who === '尚無出價' ? '' : who };
@@ -2274,7 +2885,10 @@
         }
 
         var sniperWarn = (!isMe && isSniperWho(who)) ? ' ⚠️壓秒客' : '';
-        var ck = [p, who, sniperWarn, cd, item.m, nextBid, statusTxt, isAuto, isPrio].join('|');
+        var shouldGlow = Boolean(cfg.snipeGlow && !ed && isAuto && sec > 0 && sec <= 10);
+        var glowCls = 'vp-wcard' + (shouldGlow ? ' vp-snipe-glow' : '');
+        if (o.card.className !== glowCls) o.card.className = glowCls;
+        var ck = [p, who, sniperWarn, cd, item.m, nextBid, statusTxt, isAuto, isPrio, shouldGlow ? 1 : 0].join('|');
         if (o.cacheKey !== ck) {
           o.cacheKey = ck;
           o.card.style.borderLeftColor = borderCol;
@@ -2311,7 +2925,7 @@
         var it = intelDB.items[k];
         return it && it.ended && cleanWho(it.who);
       }).length;
-      var barTxt = urgentAlert || ('⚡ PRO v6.4 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
+      var barTxt = urgentAlert || ('⚡ PRO v6.5 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
       if (barLeft.textContent !== barTxt) barLeft.textContent = barTxt;
 
       syncNativeService(activeCnt, minSec, barTxt);
@@ -2325,7 +2939,7 @@
     }
 
     window.VP_CORE = {
-      ver: 6.4,
+      ver: 6.5,
       cfg: cfg,
       saveCfg: saveCfg,
       wl: wl,
@@ -2373,7 +2987,7 @@
 
     window.VP_SHOW = function() { setMini(!isMini); };
 
-    barLeft.textContent = '⚡ PRO v6.4 啟動中...';
+    barLeft.textContent = '⚡ PRO v6.5 啟動中...';
     syncWorkers();
     pollActiveApiForSleepers(true);
     switchTab('watch');
@@ -2382,13 +2996,13 @@
     try { window.dispatchEvent(new CustomEvent('vp-core-ready')); } catch (e) {}
   }
 
-  if (window.wrappedJSObject && !window.__vpCorePage64) {
+  if (window.wrappedJSObject && !window.__vpCorePage63) {
     try {
       var s = document.createElement('script');
-      s.textContent = 'window.__vpCorePage64=1;(' + VP_CORE_BOOT.toString() + ')();';
+      s.textContent = 'window.__vpCorePage63=1;(' + VP_CORE_BOOT.toString() + ')();';
       (document.head || document.documentElement).appendChild(s);
       s.remove();
-      if (window.wrappedJSObject.__vpCorePage64 === 1) return;
+      if (window.wrappedJSObject.__vpCorePage63 === 1) return;
     } catch (e) {}
   }
   VP_CORE_BOOT();
