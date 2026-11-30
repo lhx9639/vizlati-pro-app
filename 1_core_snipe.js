@@ -979,35 +979,121 @@
       return btns[0] || null;
     }
 
-    function triggerBidClickPair(win, w, inp, btn, bidVal, afterDone) {
-      try { inp.focus(); } catch (e) {}
-      setIframeInput(win, inp, bidVal);
-      try { inp.dispatchEvent(new (win.Event || Event)('blur', { bubbles: true })); } catch (e) {}
+    function dispatchNativeInputValue(win, inp, val) {
+      if (!inp) return;
+      var strVal = String(val);
+      var iDoc = inp.ownerDocument || d;
+      var iWin = (iDoc && iDoc.defaultView) || win || window;
+      try {
+        var proto = (iWin && iWin.HTMLInputElement && iWin.HTMLInputElement.prototype) || HTMLInputElement.prototype;
+        var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+        if (desc && desc.set) desc.set.call(inp, strVal);
+        else inp.value = strVal;
+      } catch (e) {
+        inp.value = strVal;
+      }
+      try {
+        if (iWin.InputEvent) {
+          inp.dispatchEvent(new iWin.InputEvent('input', { bubbles: true, cancelable: true, data: strVal, inputType: 'insertText' }));
+        } else {
+          inp.dispatchEvent(new iDoc.Event('input', { bubbles: true, cancelable: true }));
+        }
+      } catch (e) {
+        try { inp.dispatchEvent(new iDoc.Event('input', { bubbles: true })); } catch (e2) {}
+      }
+      try { inp.dispatchEvent(new iDoc.Event('change', { bubbles: true, cancelable: true })); } catch (e) {}
+    }
 
-      setTimeout(function() {
-        if (!btn || !btn.isConnected) {
-          if (afterDone) afterDone(false);
+    function simulateUserTyping(win, inp, bidVal, cb) {
+      var strVal = String(bidVal);
+      var iDoc = inp.ownerDocument || d;
+      var iWin = (iDoc && iDoc.defaultView) || win || window;
+      try { inp.focus(); } catch (e) {}
+      try { inp.dispatchEvent(new iDoc.FocusEvent('focusin', { bubbles: true })); } catch (e) {}
+
+      // 先清空再逐字模擬按鍵與輸入事件，確保 React / 受控元件狀態同步
+      dispatchNativeInputValue(iWin, inp, '');
+      var idx = 0;
+      function typeNextChar() {
+        if (idx >= strVal.length) {
+          try { inp.dispatchEvent(new iDoc.Event('blur', { bubbles: true })); } catch (e) {}
+          try { inp.dispatchEvent(new iDoc.FocusEvent('focusout', { bubbles: true })); } catch (e) {}
+          if (cb) cb();
           return;
         }
-        humanClickButton(w, btn);
+        var ch = strVal.charAt(idx++);
+        var partial = strVal.slice(0, idx);
+        var keyCode = ch.charCodeAt(0);
+        try {
+          inp.dispatchEvent(new iWin.KeyboardEvent('keydown', { key: ch, code: 'Digit' + ch, keyCode: keyCode, which: keyCode, bubbles: true }));
+        } catch (e) {}
+        dispatchNativeInputValue(iWin, inp, partial);
+        try {
+          inp.dispatchEvent(new iWin.KeyboardEvent('keyup', { key: ch, code: 'Digit' + ch, keyCode: keyCode, which: keyCode, bubbles: true }));
+        } catch (e) {}
+        setTimeout(typeNextChar, 22);
+      }
+      typeNextChar();
+    }
 
-        // 若網站首次點擊僅觸發狀態/驗證提示，短延遲後補按一次確認送出
+    function forceDirectClick(btn) {
+      if (!btn || !btn.isConnected) return;
+      var bDoc = btn.ownerDocument || d;
+      var bWin = bDoc.defaultView || window;
+      var rect = { left: 40, top: 40, width: 120, height: 36 };
+      try { rect = btn.getBoundingClientRect(); } catch (e) {}
+      var cx = Math.round(rect.left + rect.width * 0.5);
+      var cy = Math.round(rect.top + rect.height * 0.5);
+      var evOpt = { bubbles: true, cancelable: true, view: bWin, clientX: cx, clientY: cy };
+      try {
+        if (bWin.PointerEvent) {
+          btn.dispatchEvent(new bWin.PointerEvent('pointerdown', evOpt));
+          btn.dispatchEvent(new bWin.PointerEvent('pointerup', evOpt));
+        }
+        btn.dispatchEvent(new bWin.MouseEvent('mousedown', evOpt));
+        btn.dispatchEvent(new bWin.MouseEvent('mouseup', evOpt));
+        btn.click();
+      } catch (e) {
+        try { btn.click(); } catch (e2) {}
+      }
+    }
+
+    function triggerBidClickPair(win, w, inp, btn, bidVal, afterDone) {
+      simulateUserTyping(win, inp, bidVal, function() {
         setTimeout(function() {
-          var dc2 = null;
-          try { dc2 = win && win.document; } catch (e) {}
-          var bodyTxt = (dc2 && dc2.body && dc2.body.innerText) || '';
-          var btnNow = findBidButton(dc2) || btn;
-          var needsSecondPress = (bodyTxt.indexOf('出價必須高於目前價格') !== -1) ||
-                                 (bodyTxt.indexOf('出價成功') === -1 && btnNow && btnNow.isConnected && !btnNow.disabled && /立即出價|確認出價/.test(btnNow.textContent || ''));
-          if (needsSecondPress && btnNow && btnNow.isConnected && !btnNow.disabled) {
-            if (!inp.value || String(inp.value) !== String(bidVal)) {
-              setIframeInput(win, inp, bidVal);
-            }
-            humanClickButton(w, btnNow);
+          if (!btn || !btn.isConnected) {
+            if (afterDone) afterDone(false, '');
+            return;
           }
-          if (afterDone) afterDone(true);
-        }, 380);
-      }, 90);
+          forceDirectClick(btn);
+
+          setTimeout(function() {
+            var dc2 = null;
+            try { dc2 = win && win.document; } catch (e) {}
+            var bodyTxt = (dc2 && dc2.body && dc2.body.innerText) || '';
+            var btnNow = findBidButton(dc2) || btn;
+            var inpNow = findBidInput(dc2) || inp;
+
+            // 若第一次點擊仍提示「出價必須高於目前價格」，重新逐字輸入一次並補按送出
+            if (bodyTxt.indexOf('出價必須高於目前價格') !== -1 && inpNow && btnNow && btnNow.isConnected && !btnNow.disabled) {
+              simulateUserTyping(win, inpNow, bidVal, function() {
+                setTimeout(function() {
+                  forceDirectClick(btnNow);
+                  setTimeout(function() {
+                    var dc3 = null;
+                    try { dc3 = win && win.document; } catch (e) {}
+                    var txt3 = (dc3 && dc3.body && dc3.body.innerText) || '';
+                    if (afterDone) afterDone(true, txt3);
+                  }, 320);
+                }, 80);
+              });
+              return;
+            }
+
+            if (afterDone) afterDone(true, bodyTxt);
+          }, 360);
+        }, 80);
+      });
     }
 
     function directBidFromConsole(k, opts) {
@@ -1108,11 +1194,19 @@
         if (win && inp && btn && !btn.disabled) {
           w.inpEl = inp;
           w.btnEl = btn;
-          triggerBidClickPair(win, w, inp, btn, targetBid, function() {
+          triggerBidClickPair(win, w, inp, btn, targetBid, function(ok, finalTxt) {
             st.busy = false;
             w.cacheKey = '';
-            showToast('⚡ 主控台已送出出價 $' + fmtNum(targetBid) + ' (#' + sid + ')', '#059669');
-            pushIntelFeed('MY', '⚡ 主控台直出：' + item.nm.slice(0, 14) + ' 出價 $' + fmtNum(targetBid), sid, targetBid);
+            var tStr = String(finalTxt || '');
+            if (tStr.indexOf('出價成功') !== -1) {
+              showToast('✅ 主控台出價成功 $' + fmtNum(targetBid) + ' (#' + sid + ')', '#059669');
+              pushIntelFeed('MY', '✅ 主控台直出成功：' + item.nm.slice(0, 14) + ' 出價 $' + fmtNum(targetBid), sid, targetBid);
+            } else if (tStr.indexOf('出價必須高於目前價格') !== -1) {
+              showToast('⚠️ 網站仍判定出價未高於目前價格（請至原頁確認金額）', '#d97706');
+            } else {
+              showToast('⚡ 主控台已送出出價 $' + fmtNum(targetBid) + ' (#' + sid + ')', '#059669');
+              pushIntelFeed('MY', '⚡ 主控台直出：' + item.nm.slice(0, 14) + ' 出價 $' + fmtNum(targetBid), sid, targetBid);
+            }
           });
           return;
         }
@@ -1578,18 +1672,7 @@
     }
 
     function setIframeInput(win, inp, val) {
-      if (!inp) return;
-      try {
-        var proto = (win && win.HTMLInputElement && win.HTMLInputElement.prototype) || HTMLInputElement.prototype;
-        var desc = Object.getOwnPropertyDescriptor(proto, 'value');
-        if (desc && desc.set) desc.set.call(inp, String(val));
-        else inp.value = String(val);
-      } catch (e) {
-        inp.value = String(val);
-      }
-      var iDoc = inp.ownerDocument || d;
-      inp.dispatchEvent(new iDoc.Event('input', { bubbles: true }));
-      inp.dispatchEvent(new iDoc.Event('change', { bubbles: true }));
+      dispatchNativeInputValue(win, inp, val);
     }
 
     function humanClickButton(w, btn) {
