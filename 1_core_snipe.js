@@ -209,7 +209,7 @@
       if (isNewActive) {
         var nowTs = Date.now();
         notifiedNewItems[sid] = notifiedNewItems[sid] || 0;
-        var shouldNotifyNew = (nowTs - notifiedNewItems[sid]) > 10 * 60 * 1000;
+        var shouldNotifyNew = cfg.autoPatrol && ((nowTs - notifiedNewItems[sid]) > 10 * 60 * 1000);
         if (shouldNotifyNew) notifiedNewItems[sid] = nowTs;
         pushIntelFeed('NEW', '🆕 新卡開標：' + nm + (price ? ' ($' + fmtNum(price) + ')' : ''), sid, price);
         showToast('🚨 發現新開標：' + nm.slice(0, 15), '#d97706');
@@ -1248,7 +1248,7 @@
           return;
         }
 
-        if (attempts < 24) {
+        if (attempts < 32) {
           setTimeout(runSubmit, 250);
         } else {
           st.busy = false;
@@ -2109,14 +2109,15 @@
                 k, p
               );
               if (!isMe) {
-                var wasTrackingOrLeading = Boolean(o.wasMe || isAuto);
-                if (wasTrackingOrLeading && o.lastOutbidPrice !== p) {
+                if (o.lastOutbidPrice !== p) {
                   o.lastOutbidPrice = p;
-                  notifyNative(
-                    '🚨 出價被超越！',
-                    item.nm + ' 升至 NT$ ' + fmtNum(p) + '（出價者：' + who + '）',
-                    true
-                  );
+                  var outbidBody = item.nm + ' 升至 NT$ ' + fmtNum(p) + '（' + who + '）';
+                  if (isAuto && item.m > 0 && p > item.m) {
+                    outbidBody += ' · 已超頂標 $' + fmtNum(item.m);
+                  } else if (o.wasMe) {
+                    outbidBody += ' · 你的領先已被超越';
+                  }
+                  notifyNative('🚨 出價被超越！', outbidBody, true);
                 }
               }
               if (!isMe && isAuto && p >= item.m) {
@@ -2161,16 +2162,17 @@
           if (sec < minSec) { minSec = sec; minCdStr = cd; }
           if (sec <= 15) urgentAlert = '🔥 ' + item.nm.slice(0, 9) + ' 倒數 ' + cd + ' ($' + fmtNum(p) + ')';
 
-          if ((isAuto || item.prio) && sec > 0 && sec <= 30) {
+          if ((isAuto || item.prio || wl[k]) && sec > 0 && sec <= 30) {
             o.notifiedCd = o.notifiedCd || {};
-            var cdMilestones = [30, 10];
+            var cdMilestones = [30, 10, 5];
             for (var mIdx = 0; mIdx < cdMilestones.length; mIdx++) {
               var targetSec = cdMilestones[mIdx];
               if (sec <= targetSec && !o.notifiedCd[targetSec]) {
                 o.notifiedCd[targetSec] = true;
+                var leadNote = isMe ? '（目前領先）' : (isAuto && p + 1 <= item.m ? '（準備壓秒）' : '（未領先）');
                 notifyNative(
                   '⏳ 結標倒數 ' + sec + ' 秒！',
-                  item.nm + ' · 目前 NT$ ' + fmtNum(p) + (isMe ? '（你目前領先）' : '（尚未領先）'),
+                  item.nm + ' · NT$ ' + fmtNum(p) + leadNote,
                   true
                 );
                 break;
