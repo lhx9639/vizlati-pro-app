@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.3 (主控台直接出價＋自訂加價＋頂標攔截版)
+// @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.4 (進場動畫＋介面流暢度優化版)
 // @namespace    https://cards.vizlati.com/
-// @version      6.3
-// @description  新增主控台卡片直接出價、金額被超越／結標倒數／新商品上架震動通知、90秒背景常駐與鎖屏震動實測器、簽到彈窗50ms瞬關
+// @version      6.4
+// @description  新增啟動進場動畫、面板/分頁 GPU 滑順轉場與換頁防卡頓排程，並保留主控台直接出價、金額被超越／結標倒數／新商品上架震動通知、90秒背景常駐與鎖屏震動實測器、簽到彈窗50ms瞬關
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
 // @inject-into  page
@@ -18,11 +18,11 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    if ((window.__vpCoreVer || 0) >= 6.3) {
+    if ((window.__vpCoreVer || 0) >= 6.4) {
       if (window.VP_SHOW) window.VP_SHOW();
       return;
     }
-    window.__vpCoreVer = 6.3;
+    window.__vpCoreVer = 6.4;
 
     try { localStorage.removeItem('vpro_code'); } catch (e) {}
 
@@ -274,7 +274,6 @@
       return { count: soldList.length, unsoldCount: unsoldList.length, avg: Math.round(sum / soldList.length), min: minP, max: maxP, list: displayList };
     }
 
-    // 原生 Android WebView 橋接器（倒數 90 秒內每秒即時更新通知列秒數）
     var lastNativeSvcStr = '';
     function syncNativeService(activeCnt, minSec, statusText) {
       if (!window.VP_NATIVE || typeof window.VP_NATIVE.updateSnipeService !== 'function') return;
@@ -455,27 +454,37 @@
       '.vp-stage{position:fixed;top:42px;left:0;right:0;bottom:0;width:100%;height:calc(100% - 42px);border:0;background:#0b0f19;z-index:999980}' +
       '.vp-bar{position:fixed;top:0;left:0;right:0;height:42px;z-index:999990;background:linear-gradient(90deg,#0f172a,#1e293b);color:#f8fafc;display:flex;align-items:center;justify-content:space-between;padding:0 10px;border-bottom:2px solid #f59e0b;box-shadow:0 3px 12px rgba(0,0,0,.65);font-size:12px;font-weight:700;user-select:none}' +
       '.vp-bar-left{display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;flex:1}' +
-      '.vp-panel{position:fixed;top:42px;left:0;right:0;bottom:0;max-height:84vh;z-index:999989;background:#0b0f19;color:#f1f5f9;display:flex;flex-direction:column;border-bottom:2px solid #f59e0b;box-shadow:0 12px 30px rgba(0,0,0,.88)}' +
+      '.vp-panel{position:fixed;top:42px;left:0;right:0;bottom:0;max-height:84vh;z-index:999989;background:#0b0f19;color:#f1f5f9;display:flex;flex-direction:column;border-bottom:2px solid #f59e0b;box-shadow:0 12px 30px rgba(0,0,0,.88);will-change:transform,opacity;transform:translate3d(0,0,0);opacity:1;transition:transform .2s cubic-bezier(.22,1,.36,1),opacity .16s ease}' +
+      '.vp-panel.vp-panel-hidden{transform:translate3d(0,-10px,0);opacity:0;pointer-events:none}' +
       '.vp-tabs{display:flex;background:#161f33;border-bottom:1px solid #334155;padding:5px 4px 0;gap:3px}' +
       '.vp-tab{flex:1;text-align:center;padding:8px 2px;font-size:11.5px;font-weight:800;color:#94a3b8;border-bottom:3px solid transparent;cursor:pointer;border-radius:6px 6px 0 0;white-space:nowrap;user-select:none}' +
       '.vp-tab.active{color:#fbbf24;background:rgba(245,158,11,.12);border-bottom-color:#f59e0b}' +
       '.vp-body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:10px;-webkit-overflow-scrolling:touch}' +
+      '.vp-sec-anim{will-change:transform,opacity;animation:vpTabIn .16s cubic-bezier(.22,1,.36,1)}' +
+      '@keyframes vpTabIn{from{opacity:.25;transform:translate3d(0,4px,0)}to{opacity:1;transform:translate3d(0,0,0)}}' +
       '.vp-btn{border:0;border-radius:6px;padding:5px 8px;font-size:11.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:3px;flex-shrink:0;user-select:none}' +
       '.vp-btn:active{opacity:.75}.vp-btn-gold{background:#f59e0b;color:#000}.vp-btn-slate{background:#334155;color:#f8fafc}.vp-btn-blue{background:#2563eb;color:#fff}.vp-btn-green{background:#059669;color:#fff}.vp-btn-red{background:#dc2626;color:#fff}.vp-btn-purple{background:#7c3aed;color:#fff}' +
-      '.vp-wcard{background:#1e293b;border-radius:10px;padding:10px;margin-bottom:8px;border-left:5px solid #f59e0b;box-shadow:0 2px 6px rgba(0,0,0,.35)}' +
+      '.vp-wcard{background:#1e293b;border-radius:10px;padding:10px;margin-bottom:8px;border-left:5px solid #f59e0b;box-shadow:0 2px 6px rgba(0,0,0,.35);contain:layout style}' +
       '.vp-tbox{border-radius:7px;background:#0f172a;border:1px solid #334155;flex-shrink:0;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:17px}' +
       '.vp-tbox::before{content:"🃏";opacity:.45}' +
       '.vp-timg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .15s;background:#0f172a}' +
       '.vp-wtitle{font-size:13px;font-weight:700;color:#f8fafc;line-height:1.3;margin-bottom:3px;word-break:break-all}.vp-status{display:inline-block;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:800}' +
       '.vp-metrics{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:#0f172a;padding:7px 8px;border-radius:6px;margin:8px 0;font-size:11px}.vp-mval{font-size:13px;font-weight:800;color:#fbbf24;margin-top:2px}' +
-      '.vp-actions{display:flex;gap:5px;flex-wrap:wrap}.vp-direct-row{display:flex;gap:5px;align-items:center;margin-top:6px;padding-top:6px;border-top:1px dashed #334155}.vp-dinp{padding:5px 6px;border-radius:6px;border:1px solid #475569;background:#0f172a;font-size:12px;font-weight:800;outline:none}.vp-mcard{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#1e293b;padding:8px 10px;border-radius:8px;margin-bottom:6px;border:1px solid #334155}' +
+      '.vp-actions{display:flex;gap:5px;flex-wrap:wrap}.vp-direct-row{display:flex;gap:5px;align-items:center;margin-top:6px;padding-top:6px;border-top:1px dashed #334155}.vp-dinp{padding:5px 6px;border-radius:6px;border:1px solid #475569;background:#0f172a;font-size:12px;font-weight:800;outline:none}.vp-mcard{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#1e293b;padding:8px 10px;border-radius:8px;margin-bottom:6px;border:1px solid #334155;contain:layout style}' +
       '.vp-statbar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px;margin-bottom:8px;text-align:center;font-size:11px;color:#94a3b8}' +
       '.vp-modal-bg{position:fixed;inset:0;z-index:1000000;background:rgba(0,0,0,.78);display:none;align-items:center;justify-content:center;padding:16px}' +
       '.vp-modal{width:100%;max-width:390px;max-height:88vh;overflow-y:auto;background:#1e293b;border:2px solid #f59e0b;border-radius:14px;padding:16px;color:#f8fafc;box-shadow:0 15px 35px rgba(0,0,0,.9)}' +
       '.vp-inp{width:100%;padding:10px 12px;font-size:16px;font-weight:800;border-radius:8px;border:1px solid #64748b;background:#0f172a;color:#fbbf24;outline:none}' +
       '.vp-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.vp-chip{padding:5px 9px;border-radius:6px;background:#334155;color:#e2e8f0;font-size:12px;font-weight:700;border:1px solid #475569;cursor:pointer;user-select:none}.vp-chip.sel{background:#f59e0b;color:#000;border-color:#f59e0b}' +
       '.vp-tag{display:inline-block;padding:1px 5px;border-radius:4px;font-size:10px;font-weight:800;margin-left:4px}' +
-      '.vp-toast{position:fixed;bottom:74px;left:50%;transform:translateX(-50%);z-index:1000002;background:#059669;color:#fff;padding:8px 16px;border-radius:99px;font-size:13px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.6);pointer-events:none;opacity:0;transition:opacity .25s;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}' +
+      '@keyframes vpSplashFadeOut{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.04);visibility:hidden}}' +
+      '@keyframes vpPulseGold{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,.45)}50%{box-shadow:0 0 0 6px rgba(245,158,11,0)}}' +
+      '.vp-splash{position:fixed;inset:0;z-index:1000010;background:radial-gradient(circle at 50% 35%,#1e293b 0%,#090d16 75%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#f8fafc;pointer-events:none;will-change:transform,opacity}' +
+      '.vp-splash.hide{animation:vpSplashFadeOut .42s cubic-bezier(.22,1,.36,1) forwards}' +
+      '.vp-splash-badge{width:64px;height:64px;border-radius:18px;background:linear-gradient(135deg,#f59e0b,#ea580c);color:#090d16;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;animation:vpPulseGold 1.4s ease-in-out infinite}' +
+      '.vp-splash-title{font-size:18px;font-weight:900;letter-spacing:1px;color:#fbbf24}' +
+      '.vp-splash-sub{font-size:12px;color:#94a3b8;font-weight:700}' +
+      '.vp-toast{position:fixed;bottom:74px;left:50%;transform:translate3d(-50%,0,0);z-index:1000002;background:#059669;color:#fff;padding:8px 16px;border-radius:99px;font-size:13px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.6);pointer-events:none;opacity:0;transition:opacity .22s ease;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;will-change:opacity}' +
       '.vp-ifr{position:fixed;bottom:0;right:0;width:360px;height:640px;opacity:.001;pointer-events:none;z-index:-1;border:0}';
     if (!styleEl.parentNode) d.head.appendChild(styleEl);
 
@@ -499,7 +508,21 @@
     var toast = d.createElement('div'); toast.className = 'vp-toast';
     var modalBg = d.createElement('div'); modalBg.className = 'vp-modal-bg';
     modalBg.onclick = function(e) { if (e.target === modalBg) modalBg.style.display = 'none'; };
-    root.append(bar, panel, modalBg, toast);
+
+    var splash = d.createElement('div');
+    splash.className = 'vp-splash';
+    splash.innerHTML =
+      '<div class="vp-splash-badge">⚡</div>' +
+      '<div class="vp-splash-title">CARDSVIZLATI PRO</div>' +
+      '<div class="vp-splash-sub">戰情室與背景守護啟動中...</div>';
+
+    root.append(bar, panel, modalBg, toast, splash);
+    setTimeout(function() {
+      if (splash && splash.parentNode) {
+        splash.classList.add('hide');
+        setTimeout(function() { if (splash && splash.parentNode) splash.remove(); }, 460);
+      }
+    }, 650);
 
     var startUrl = location.href;
     var stageIfr = d.getElementById('vp-stage-persist');
@@ -570,15 +593,25 @@
       return entry;
     }
 
+    var panelHideTimer = 0;
     function switchTab(key) {
       if (!regTabs[key]) key = 'watch';
+      var prevTab = activeTab;
       activeTab = key;
       Array.from(tabsBar.children).forEach(function(el) {
         var isTarget = el.dataset.tabKey === key;
-        el.className = 'vp-tab' + (isTarget ? ' active' : '');
+        var nextCls = 'vp-tab' + (isTarget ? ' active' : '');
+        if (el.className !== nextCls) el.className = nextCls;
       });
       Array.from(bodyWrap.children).forEach(function(sec) {
-        sec.style.display = (sec.dataset.secKey === key) ? 'block' : 'none';
+        var showSec = (sec.dataset.secKey === key);
+        var nextDisp = showSec ? 'block' : 'none';
+        if (sec.style.display !== nextDisp) sec.style.display = nextDisp;
+        if (showSec && prevTab !== key && !isMini) {
+          sec.classList.remove('vp-sec-anim');
+          void sec.offsetWidth;
+          sec.classList.add('vp-sec-anim');
+        }
       });
       if (regTabs[key] && regTabs[key].onShow && !isMini) {
         try { regTabs[key].onShow(regTabs[key].secEl); } catch (e) {}
@@ -587,7 +620,17 @@
 
     function setMini(val) {
       isMini = Boolean(val);
-      panel.style.display = isMini ? 'none' : 'flex';
+      clearTimeout(panelHideTimer);
+      if (isMini) {
+        panel.classList.add('vp-panel-hidden');
+        panelHideTimer = setTimeout(function() {
+          if (isMini) panel.style.display = 'none';
+        }, 170);
+      } else {
+        panel.style.display = 'flex';
+        void panel.offsetWidth;
+        panel.classList.remove('vp-panel-hidden');
+      }
       barToggleBtn.textContent = isMini ? '展開戰情室 ▾' : '縮小逛網站 ▴';
       if (!isMini) switchTab(activeTab);
     }
@@ -599,7 +642,6 @@
       stageIfr.src = path;
     }
 
-    // 啟動 90 秒背景常駐與鎖屏震動測試卡（零網路請求、不污染資料庫，半夜 0 標也能實測）
     function startBgKeepAliveTest() {
       var tid = 'TEST_BG';
       wl[tid] = {
@@ -629,7 +671,6 @@
       notifyNative('🧪 背景常駐實測已啟動 (90秒)', '現在可切去滑 LINE 或鎖定螢幕 40 秒，倒數歸零時將發出得標震動通知！', false);
     }
 
-    // 內建分頁 1：🎯 搶標清單
     var watchStats = d.createElement('span');
     var watchEmpty = d.createElement('div');
     var watchList = d.createElement('div');
@@ -695,7 +736,6 @@
       updateCoreBadges();
     });
 
-    // 內建分頁 2：⚙️ 設定與跨 App 備份系統
     registerTab('cfg', '⚙️ 設定', 99, null, function(sec) {
       renderCfgTab(sec);
     });
@@ -720,7 +760,7 @@
       }
       return {
         app: 'CARDSVIZLATI_PRO_BACKUP',
-        ver: 6.3,
+        ver: 6.4,
         exportedAt: new Date().toISOString(),
         keysCount: Object.keys(data).length,
         storage: data
@@ -957,7 +997,6 @@
       return false;
     }
 
-    // === 主控台直接出價引擎（自訂加價 ＋ 指定金額 ＋ 頂標攔截 ＋ 狀態同步與二次確認）===
     var directBidState = {};
 
     function getDirectStep(k) {
@@ -1033,7 +1072,6 @@
       try { inp.focus(); } catch (e) {}
       try { inp.dispatchEvent(new iDoc.FocusEvent('focusin', { bubbles: true })); } catch (e) {}
 
-      // 先清空再逐字模擬按鍵與輸入事件，確保 React / 受控元件狀態同步
       dispatchNativeInputValue(iWin, inp, '');
       var idx = 0;
       function typeNextChar() {
@@ -1089,19 +1127,16 @@
         var inpNow = findBidInput(dcNow) || inp;
         var btnTxt = (btnNow && btnNow.textContent) || '';
 
-        // 只要目前價格已跳升到 >= bidVal，或出現「出價成功」／「最高出價者」已更新，即代表伺服器已成功吃單
         if (txtNow.indexOf('出價成功') !== -1 || (curPNow > 0 && curPNow >= bidVal)) {
           done(true, txtNow, curPNow);
           return;
         }
 
-        // 若還在「出價中...」或尚未出現結果且還有重試次數，繼續輪詢等待
         if (leftAttempts > 0 && (/出價中/.test(btnTxt) || txtNow.indexOf('出價必須高於目前價格') === -1)) {
           waitBidOutcome(win, inpNow, btnNow, bidVal, leftAttempts - 1, done);
           return;
         }
 
-        // 若畫面出現「出價必須高於目前價格」且還有重試次數，重填數值再補按一次
         if (leftAttempts > 0 && txtNow.indexOf('出價必須高於目前價格') !== -1 && inpNow && btnNow && btnNow.isConnected && !btnNow.disabled) {
           simulateUserTyping(win, inpNow, bidVal, function() {
             setTimeout(function() {
@@ -1150,14 +1185,12 @@
         return;
       }
 
-      // 1. 防自頂攔截
       var leader = getCurrentLeader(sid);
       if (cfg.u && leader && leader.toLowerCase().indexOf(cfg.u.toLowerCase()) !== -1) {
         showToast('🛡️ 目前最高出價者已是你的帳號，已自動防自頂', '#2563eb');
         return;
       }
 
-      // 2. 計算欲送出金額
       var curP = getCurrentLivePrice(sid);
       var addVal = Math.max(1, parseInt(opts.addAmt, 10) || getDirectStep(sid) || 100);
       var targetBid = opts.exactBid ? (parseInt(opts.exactBid, 10) || 0) : (curP > 0 ? (curP + addVal) : addVal);
@@ -1171,7 +1204,6 @@
         return;
       }
 
-      // 3. 頂標攔截（超過設定頂標 item.m 直接擋下）
       if (item.m > 0 && targetBid > item.m) {
         showToast('🛑 頂標攔截！出價 $' + fmtNum(targetBid) + ' 超過頂標上限 $' + fmtNum(item.m), '#dc2626');
         return;
@@ -1180,7 +1212,6 @@
       st.busy = true;
       st.lastTs = now;
 
-      // 若仍在省電待命未掛載 iframe，先喚醒並掛載背景頁
       if (!w.ifr) {
         w.forceWake = true;
         mountWorkerIframe(sid, w);
@@ -1196,7 +1227,6 @@
         var inp = (w.inpEl && w.inpEl.isConnected) ? w.inpEl : findBidInput(dc);
         var btn = (w.btnEl && w.btnEl.isConnected) ? w.btnEl : findBidButton(dc);
 
-        // 取得背景頁最新即時價格與領先者，再次執行防自頂與頂標攔截複檢
         if (dc && dc.body) {
           var tx = dc.body.innerText || '';
           if (tx.indexOf('不在進行中') !== -1) {
@@ -1476,7 +1506,6 @@
         var estSec = w.ifr ? w.sec : (w.apiEndTs ? Math.max(0, Math.ceil((w.apiEndTs - now) / 1000)) : 9999999);
         if (!w.ifr) w.sec = estSec;
 
-        // 未知結標時間的編號在加入 2.5 秒後即自動掛載檢查真偽
         var unknownTooLong = (!w.apiEndTs && (now - w.createdAt > 2500));
         if (w.forceWake || estSec <= cfg.lazySec || unknownTooLong) {
           candidates.push({ k: k, w: w, prio: it.prio ? 1 : 0, sec: estSec });
@@ -1628,7 +1657,6 @@
 
           actRow.append(bPrio, bEdit, bPlus, bToggle, bOpen, bDel);
 
-          // 主控台直接出價列（自訂加價 ＋ 指定金額直出 ＋ 頂標攔截）
           var directRow = d.createElement('div');
           directRow.className = 'vp-direct-row';
 
@@ -1751,7 +1779,6 @@
       }, holdMs);
     }
 
-    // 每日簽到與得標彈窗極速關閉（支援首頁 MutationObserver 50ms 瞬關）
     var lastSignDismiss = 0, stageSignObs = null, signObsTimer = 0;
     function dismissModalsLight(doc, isStage, now) {
       if (!doc || !doc.body) return;
@@ -1877,7 +1904,7 @@
         if (now - waveShots[wk] > 5000) delete waveShots[wk];
       });
 
-      if (now - lastStageCheckTs >= 800) {
+      if (now - lastStageCheckTs >= 1200) {
         lastStageCheckTs = now;
         try {
           var sw = stageIfr.contentWindow, sd = sw && sw.document;
@@ -1911,7 +1938,6 @@
         if (o.bPrio.className !== prioCls) o.bPrio.className = prioCls;
         if (o.bPrio.textContent !== prioTxt) o.bPrio.textContent = prioTxt;
 
-        // 0. 專屬 90 秒背景常駐與鎖屏實測卡
         if (item.isBgTest && !item.snap) {
           var remTestMs = (item.testEndTs || 0) - now;
           if (remTestMs <= 0) {
@@ -1943,7 +1969,6 @@
           }
         }
 
-        // 1. 已結標或無效編號快照態
         if (item.snap && !o.ifr) {
           o.needSlot = false;
           if (!o.imgOk && !item.snap.invalid && !item.snap.testDone) {
@@ -1985,7 +2010,6 @@
           continue;
         }
 
-        // 2. 省電待命態（距離結標 > 3 分鐘，免開背景 Iframe）
         if (!o.ifr) {
           syncCardActionMode(o, 'active');
           activeCnt++;
@@ -2014,12 +2038,10 @@
           continue;
         }
 
-        // 3. 背景 Iframe 熱機實戰態
         var win = null, dc = null;
         try { win = o.ifr.contentWindow; dc = win && win.document; } catch (e) {}
         var tx = (dc && dc.body) ? (dc.body.innerText || '') : '';
 
-        // 精準攔截不存在或已被移除之無效編號（避免卡死在省電待命畫面）
         if (tx && /競標商品不存在|這個商品可能已被移除|找不到該競標/.test(tx)) {
           o.ended = true;
           o.needSlot = false;
@@ -2030,7 +2052,6 @@
           continue;
         }
 
-        // 網頁尚在載入中：保持 activeCnt 計數不斷線，並即時更新狀態為載入中
         if (!tx || tx.indexOf('$') === -1) {
           syncCardActionMode(o, 'active');
           activeCnt++;
@@ -2273,7 +2294,7 @@
       var activeEl = d.activeElement;
       var isTypingInUi = Boolean(activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') && (panel.contains(activeEl) || modalBg.contains(activeEl)));
 
-      if (!isTypingInUi && now - lastSortTs >= 1500 && keys.length > 1) {
+      if (!isMini && activeTab === 'watch' && !isTypingInUi && now - lastSortTs >= 2200 && keys.length > 1) {
         lastSortTs = now;
         keys.slice().sort(function(a, b) {
           var sa = workers[a].sec || 9999999, sb = workers[b].sec || 9999999;
@@ -2290,12 +2311,12 @@
         var it = intelDB.items[k];
         return it && it.ended && cleanWho(it.who);
       }).length;
-      var barTxt = urgentAlert || ('⚡ PRO v6.3 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
+      var barTxt = urgentAlert || ('⚡ PRO v6.4 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
       if (barLeft.textContent !== barTxt) barLeft.textContent = barTxt;
 
       syncNativeService(activeCnt, minSec, barTxt);
 
-      var nextMs = 600;
+      var nextMs = 900;
       if (minSec <= 10) nextMs = 25;
       else if (minSec <= 45) nextMs = 90;
       else if (minSec <= cfg.lazySec + 15) nextMs = 240;
@@ -2304,7 +2325,7 @@
     }
 
     window.VP_CORE = {
-      ver: 6.3,
+      ver: 6.4,
       cfg: cfg,
       saveCfg: saveCfg,
       wl: wl,
@@ -2352,7 +2373,7 @@
 
     window.VP_SHOW = function() { setMini(!isMini); };
 
-    barLeft.textContent = '⚡ PRO v6.3 啟動中...';
+    barLeft.textContent = '⚡ PRO v6.4 啟動中...';
     syncWorkers();
     pollActiveApiForSleepers(true);
     switchTab('watch');
@@ -2361,13 +2382,13 @@
     try { window.dispatchEvent(new CustomEvent('vp-core-ready')); } catch (e) {}
   }
 
-  if (window.wrappedJSObject && !window.__vpCorePage63) {
+  if (window.wrappedJSObject && !window.__vpCorePage64) {
     try {
       var s = document.createElement('script');
-      s.textContent = 'window.__vpCorePage63=1;(' + VP_CORE_BOOT.toString() + ')();';
+      s.textContent = 'window.__vpCorePage64=1;(' + VP_CORE_BOOT.toString() + ')();';
       (document.head || document.documentElement).appendChild(s);
       s.remove();
-      if (window.wrappedJSObject.__vpCorePage63 === 1) return;
+      if (window.wrappedJSObject.__vpCorePage64 === 1) return;
     } catch (e) {}
   }
   VP_CORE_BOOT();
