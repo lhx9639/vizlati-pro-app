@@ -857,7 +857,21 @@
         cfg.s = Math.max(1, parseInt(d.getElementById('vp-cfg-s').value, 10) || 10);
         cfg.directStep = Math.max(1, parseInt(d.getElementById('vp-cfg-dstep').value, 10) || 100);
         saveCfg();
-        showToast('✅ 帳號與加價設定已儲存！');
+
+        var wlDirty = false;
+        Object.keys(wl).forEach(function(k) {
+          if (wl[k] && wl[k].dStep !== undefined) {
+            delete wl[k].dStep;
+            wlDirty = true;
+          }
+          if (directBidState[k]) {
+            directBidState[k].addStep = cfg.directStep;
+          }
+        });
+        if (wlDirty) saveWl();
+        if (typeof refreshAllDirectStepUI === 'function') refreshAllDirectStepUI();
+
+        showToast('✅ 帳號與加價設定已儲存，搶標頁已同步更新為 $' + fmtNum(cfg.directStep) + '！');
       };
 
       var guardBox = d.createElement('div');
@@ -1617,22 +1631,31 @@
           dStepInp.title = '自訂加價額度 (NT$)';
           dStepInp.value = String(getDirectStep(k));
           dStepInp.style.cssText = 'width:64px;color:#fbbf24;';
-          dStepInp.onchange = function() {
-            var v = Math.max(1, parseInt(dStepInp.value, 10) || cfg.directStep || 100);
-            dStepInp.value = String(v);
-            directBidState[k] = directBidState[k] || { lastTs: 0, busy: false };
-            directBidState[k].addStep = v;
-            if (wl[k]) { wl[k].dStep = v; saveWl(); }
-          };
 
           var bDirectAdd = d.createElement('button');
           bDirectAdd.className = 'vp-btn vp-btn-green';
           bDirectAdd.style.cssText = 'flex:1;padding:6px 6px;';
           bDirectAdd.textContent = '⚡+$' + fmtNum(getDirectStep(k)) + '直出';
-          dStepInp.addEventListener('input', function() {
-            var v = Math.max(1, parseInt(dStepInp.value, 10) || 0);
-            bDirectAdd.textContent = v > 0 ? ('⚡+$' + fmtNum(v) + '直出') : '⚡加價直出';
-          });
+
+          function syncStepFromInput(commitToStorage) {
+            var raw = String(dStepInp.value || '').trim();
+            var parsed = parseInt(raw, 10);
+            var validV = parsed > 0 ? parsed : 0;
+            bDirectAdd.textContent = validV > 0 ? ('⚡+$' + fmtNum(validV) + '直出') : '⚡加價直出';
+            if (commitToStorage) {
+              var finalV = validV > 0 ? validV : (cfg.directStep || 100);
+              if (d.activeElement !== dStepInp) dStepInp.value = String(finalV);
+              bDirectAdd.textContent = '⚡+$' + fmtNum(finalV) + '直出';
+              directBidState[k] = directBidState[k] || { lastTs: 0, busy: false };
+              directBidState[k].addStep = finalV;
+              if (wl[k]) { wl[k].dStep = finalV; saveWl(); }
+            }
+          }
+
+          dStepInp.addEventListener('input', function() { syncStepFromInput(false); });
+          dStepInp.addEventListener('change', function() { syncStepFromInput(true); });
+          dStepInp.addEventListener('blur', function() { syncStepFromInput(true); });
+
           bDirectAdd.onclick = function() {
             var addV = Math.max(1, parseInt(dStepInp.value, 10) || getDirectStep(k));
             directBidFromConsole(k, { addAmt: addV });
@@ -1665,7 +1688,7 @@
             card: card, imgEl: tb.img, imgOk: false,
             titleEl: titleEl, statusEl: statusEl, mPrice: mPrice, mCd: mCd, mTarget: mTarget,
             bToggle: bToggle, bPrio: bPrio, bEdit: bEdit, bPlus: bPlus, bOpen: bOpen, bDel: bDel,
-            directRow: directRow, actMode: '', needSlot: false,
+            directRow: directRow, dStepInp: dStepInp, bDirectAdd: bDirectAdd, actMode: '', needSlot: false,
             createdAt: Date.now(), mountedAt: 0, forceWake: false,
             apiEndTs: mkt.endTs || 0, apiWho: mkt.who || '', liveWho: mkt.who || '',
             s1: 0, s2: 0, st1: 0, fb: 0, fa: 0, t2: 0, t1: 0, lcd: -1, lp: mkt.price || -1,
@@ -1801,6 +1824,22 @@
         emit('stageLoad', stageIfr);
       } catch (e) {}
     });
+
+    function refreshAllDirectStepUI() {
+      Object.keys(workers).forEach(function(wk) {
+        var ww = workers[wk];
+        if (!ww) return;
+        var stVal = getDirectStep(wk);
+        if (ww.dStepInp && d.activeElement !== ww.dStepInp) {
+          ww.dStepInp.value = String(stVal);
+        }
+        if (ww.bDirectAdd) {
+          var liveInpV = ww.dStepInp ? (parseInt(ww.dStepInp.value, 10) || 0) : 0;
+          var showV = (d.activeElement === ww.dStepInp && liveInpV > 0) ? liveInpV : stVal;
+          ww.bDirectAdd.textContent = '⚡+$' + fmtNum(showV) + '直出';
+        }
+      });
+    }
 
     function syncCardActionMode(o, mode) {
       if (!o || o.actMode === mode) return;
@@ -2192,7 +2231,10 @@
 
       snipeQuietActive = hasNearSnipe;
 
-      if (now - lastSortTs >= 1500 && keys.length > 1) {
+      var activeEl = d.activeElement;
+      var isTypingInUi = Boolean(activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') && (panel.contains(activeEl) || modalBg.contains(activeEl)));
+
+      if (!isTypingInUi && now - lastSortTs >= 1500 && keys.length > 1) {
         lastSortTs = now;
         keys.slice().sort(function(a, b) {
           var sa = workers[a].sec || 9999999, sb = workers[b].sec || 9999999;
