@@ -19,6 +19,11 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
       - name: Prepare Project And Apply JS Updates
         run: |
           set -e
@@ -28,17 +33,15 @@ jobs:
             unzip -oq "$ZIP_FILE" -d project_src
           fi
 
-          GRADLEW_PATH=$(find . -maxdepth 5 -name "gradlew" | head -n 1)
-          if [ -z "$GRADLEW_PATH" ]; then
-            echo "Error: gradlew not found in workspace!"
-            find . -maxdepth 4
+          SETTINGS_FILE=$(find . -maxdepth 5 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1)
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "Error: Android project (settings.gradle) not found in repository!"
+            find . -maxdepth 4 -not -path '*/.*'
             exit 1
           fi
 
-          PROJ_DIR=$(dirname "$GRADLEW_PATH")
-          chmod +x "$GRADLEW_PATH"
+          PROJ_DIR=$(dirname "$SETTINGS_FILE")
           echo "PROJ_DIR=$PROJ_DIR" >> "$GITHUB_ENV"
-          echo "GRADLEW_PATH=$GRADLEW_PATH" >> "$GITHUB_ENV"
 
           ASSETS_DIR=$(find "$PROJ_DIR" -type d -path "*/src/main/assets" | head -n 1)
           if [ -n "$ASSETS_DIR" ]; then
@@ -66,7 +69,12 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > "$PROJ_DIR/local.properties"
 
           cd "$PROJ_DIR"
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleRelease --no-daemon --stacktrace
+          else
+            gradle assembleRelease --no-daemon --stacktrace
+          fi
 
           BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
           BUILD_TOOLS_DIR=$(dirname "$BUILD_TOOLS")
