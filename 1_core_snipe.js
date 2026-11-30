@@ -2,7 +2,7 @@
 // @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.3 (主控台直接出價＋自訂加價＋頂標攔截版)
 // @namespace    https://cards.vizlati.com/
 // @version      6.3
-// @description  新增主控台卡片直接出價（支援自訂加價與指定金額直出、頂標攔截防呆與防自頂）、修復空編號卡死省電待命、90秒背景常駐與鎖屏震動實測器、簽到彈窗50ms瞬關
+// @description  新增主控台卡片直接出價、金額被超越／結標倒數／新商品上架震動通知、90秒背景常駐與鎖屏震動實測器、簽到彈窗50ms瞬關
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
 // @inject-into  page
@@ -193,6 +193,8 @@
     var marketStats = { synced: false, syncing: false, active: -1, ended: -1 };
     var intelBooted = Object.keys(intelDB.items).length > 0;
 
+    var notifiedNewItems = {};
+
     function recordIntelItem(id, nm, price, who, isEnded, img) {
       if (!id || !nm || /^競標商品 #|^商品 #/.test(nm)) return;
       var sid = String(id), prev = intelDB.items[sid];
@@ -205,9 +207,15 @@
       };
       if (isEnded && w && price > 0) recordBidderAct(w, price, nm, true, false, sid);
       if (isNewActive) {
+        var nowTs = Date.now();
+        notifiedNewItems[sid] = notifiedNewItems[sid] || 0;
+        var shouldNotifyNew = (nowTs - notifiedNewItems[sid]) > 10 * 60 * 1000;
+        if (shouldNotifyNew) notifiedNewItems[sid] = nowTs;
         pushIntelFeed('NEW', '🆕 新卡開標：' + nm + (price ? ' ($' + fmtNum(price) + ')' : ''), sid, price);
         showToast('🚨 發現新開標：' + nm.slice(0, 15), '#d97706');
-        notifyNative('🆕 新卡上架開標', nm + (price ? ' · NT$ ' + fmtNum(price) : ''), false);
+        if (shouldNotifyNew) {
+          notifyNative('🆕 新商品上架開標', nm + (price ? ' · NT$ ' + fmtNum(price) : ''), true);
+        }
       }
       saveIntelLazy();
       emit('intelChange', 'item');
@@ -2100,6 +2108,17 @@
                 (sniped ? '⚡壓秒偷襲！' : '📈出價異動：') + item.nm.slice(0, 12) + ' 升至 $' + fmtNum(p) + ' (+' + (p - prevP) + ' · ' + who + '｜剩' + cd + ')',
                 k, p
               );
+              if (!isMe) {
+                var wasTrackingOrLeading = Boolean(o.wasMe || isAuto);
+                if (wasTrackingOrLeading && o.lastOutbidPrice !== p) {
+                  o.lastOutbidPrice = p;
+                  notifyNative(
+                    '🚨 出價被超越！',
+                    item.nm + ' 升至 NT$ ' + fmtNum(p) + '（出價者：' + who + '）',
+                    true
+                  );
+                }
+              }
               if (!isMe && isAuto && p >= item.m) {
                 notifyNative('⚠️ 對手出價已達頂標上限', item.nm + ' 目前 NT$ ' + fmtNum(p) + ' (' + who + ')', true);
               }
@@ -2137,9 +2156,27 @@
         } else {
           syncCardActionMode(o, 'active');
           activeCnt++;
+          if (isMe) o.wasMe = true;
           if (isAuto && sec <= 45) hasNearSnipe = true;
           if (sec < minSec) { minSec = sec; minCdStr = cd; }
           if (sec <= 15) urgentAlert = '🔥 ' + item.nm.slice(0, 9) + ' 倒數 ' + cd + ' ($' + fmtNum(p) + ')';
+
+          if ((isAuto || item.prio) && sec > 0 && sec <= 30) {
+            o.notifiedCd = o.notifiedCd || {};
+            var cdMilestones = [30, 10];
+            for (var mIdx = 0; mIdx < cdMilestones.length; mIdx++) {
+              var targetSec = cdMilestones[mIdx];
+              if (sec <= targetSec && !o.notifiedCd[targetSec]) {
+                o.notifiedCd[targetSec] = true;
+                notifyNative(
+                  '⏳ 結標倒數 ' + sec + ' 秒！',
+                  item.nm + ' · 目前 NT$ ' + fmtNum(p) + (isMe ? '（你目前領先）' : '（尚未領先）'),
+                  true
+                );
+                break;
+              }
+            }
+          }
 
           o.needSlot = Boolean(isAuto && !isMe && !o.s2 && (p + 1 <= item.m));
           var wg = o.needSlot ? evalWaveGuard(k, sec) : { blocked: false, slotIdx: 0, peersCnt: 1 };
