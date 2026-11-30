@@ -142,10 +142,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun buildCombinedUserscriptBundle(): String {
         val assetFiles = listOf(
-            "4_coupon_unmask.js",
-            "1_core_snipe.js",
-            "2_market_intel.js",
-            "3_fast_draw.js"
+            "1_core_snipe.js"
         )
         val sb = StringBuilder(260_000)
         sb.appendLine("(function(){")
