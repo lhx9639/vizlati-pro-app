@@ -137,25 +137,46 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * 讀取 assets 內建的 4 大優化模組並封裝防重複載入保護殼：
-     * 順序：4_coupon_unmask (優先掛載 fetch 解碼) -> 1_core_snipe -> 2_market_intel -> 3_fast_draw
+     * 讀取 assets 內建模組並加上單模組 try/catch 與錯誤回報，避免單一模組例外中斷整包腳本
      */
     private fun buildCombinedUserscriptBundle(): String {
         val assetFiles = listOf(
-            "1_core_snipe.js"
+            "4_coupon_unmask.js",
+            "1_core_snipe.js",
+            "2_market_intel.js",
+            "3_fast_draw.js"
         )
-        val sb = StringBuilder(260_000)
+        val sb = StringBuilder(280_000)
         sb.appendLine("(function(){")
-        sb.appendLine("if (window.top !== window.self) return;")
-        sb.appendLine("if (window.__vpNativeBundleInjected) return;")
-        sb.appendLine("window.__vpNativeBundleInjected = true;")
+        sb.appendLine("  if (window.top !== window.self) return;")
+        sb.appendLine("  if (window.__vpNativeBundleInjected) return;")
+        sb.appendLine("  window.__vpNativeBundleInjected = true;")
+        sb.appendLine("  window.addEventListener('error', function(ev){")
+        sb.appendLine("    try {")
+        sb.appendLine("      if (window.VP_NATIVE && typeof window.VP_NATIVE.onJsError === 'function') {")
+        sb.appendLine("        window.VP_NATIVE.onJsError('window.error', (ev && ev.message) || 'Unknown error', (ev && ev.lineno) || 0);")
+        sb.appendLine("      }")
+        sb.appendLine("    } catch (_) {}")
+        sb.appendLine("  });")
+
         for (name in assetFiles) {
             try {
                 val code = assets.open(name).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                if (code.isBlank()) continue
                 sb.appendLine()
-                sb.appendLine("/* === $name === */")
+                sb.appendLine("  /* === $name === */")
+                sb.appendLine("  try {")
                 sb.appendLine(code)
-            } catch (_: Exception) {}
+                sb.appendLine("  } catch (vpModErr) {")
+                sb.appendLine("    try {")
+                sb.appendLine("      if (window.VP_NATIVE && typeof window.VP_NATIVE.onJsError === 'function') {")
+                sb.appendLine("        window.VP_NATIVE.onJsError('$name', String(vpModErr && vpModErr.message ? vpModErr.message : vpModErr), 0);")
+                sb.appendLine("      }")
+                sb.appendLine("    } catch (_) {}")
+                sb.appendLine("  }")
+            } catch (_: Exception) {
+                // 該模組未存在於 assets 時略過
+            }
         }
         sb.appendLine("})();")
         return sb.toString()
@@ -179,7 +200,6 @@ class MainActivity : AppCompatActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             cacheMode = WebSettings.LOAD_DEFAULT
 
-            // 洗除 Android WebView 的 "; wv" 與 "Version/4.0" 標記，偽裝為標準手機版 Chrome
             val rawUa = userAgentString ?: ""
             userAgentString = rawUa
                 .replace("; wv)", ")")
@@ -305,7 +325,13 @@ class MainActivity : AppCompatActivity() {
         if (view == null || url.isNullOrBlank()) return
         val host = Uri.parse(url).host?.lowercase() ?: return
         if (host == TARGET_HOST || host.endsWith(".$TARGET_HOST")) {
-            view.evaluateJavascript(combinedModuleJs, null)
+            view.evaluateJavascript(combinedModuleJs) { rawErr ->
+                if (!rawErr.isNullOrBlank() && rawErr != "null") {
+                    runOnUiThread {
+                        Toast.makeText(this, "JS 評估回傳: $rawErr", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
         }
     }
 
@@ -386,7 +412,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         CookieManager.getInstance().flush()
-        // Keep background monitoring alive unless explicitly stopped
         try {
             webView.destroy()
         } catch (_: Exception) {}
@@ -396,8 +421,15 @@ class MainActivity : AppCompatActivity() {
     @Keep
     inner class NativeBridge {
 
-        
-        
+        @Keep
+        @JavascriptInterface
+        fun onJsError(source: String?, message: String?, line: Int) {
+            runOnUiThread {
+                val info = "[${source ?: "JS"}:${line}] ${message ?: "錯誤"}"
+                Toast.makeText(this@MainActivity, info, Toast.LENGTH_LONG).show()
+            }
+        }
+
         @Keep
         @JavascriptInterface
         fun scheduleTestAlert(delaySec: Int, title: String?, msg: String?) {
