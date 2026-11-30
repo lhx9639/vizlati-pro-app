@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         CARDSVIZLATI PRO VIP 模組1：核心搶標戰情室 v6.5 (頂級會員全功能＋策略群組＋對手畫像＋智慧建議＋戰報與快照版)
+// @name         CARDSVIZLATI PRO · CONCIERGE 模組1：核心搶標戰情室 v6.6 (頂級會員尊榮禮賓介面＋三段式呼吸層級＋指尖熱區＋一鍵聚焦版)
 // @namespace    https://cards.vizlati.com/
-// @version      6.5
+// @version      6.6
 // @description  新增主控台卡片直接出價、金額被超越／結標倒數／新商品上架震動通知、90秒背景常駐與鎖屏震動實測器、簽到彈窗50ms瞬關
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
@@ -18,11 +18,11 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    if ((window.__vpCoreVer || 0) >= 6.5) {
+    if ((window.__vpCoreVer || 0) >= 6.6) {
       if (window.VP_SHOW) window.VP_SHOW();
       return;
     }
-    window.__vpCoreVer = 6.5;
+    window.__vpCoreVer = 6.6;
 
     try { localStorage.removeItem('vpro_code'); } catch (e) {}
 
@@ -501,6 +501,17 @@
       '.vp-sec-anim{will-change:transform,opacity;animation:vpTabIn .16s cubic-bezier(.22,1,.36,1)}' +
       '@keyframes vpTabIn{from{opacity:.25;transform:translate3d(0,4px,0)}to{opacity:1;transform:translate3d(0,0,0)}}' +
       '.vp-wcard,.vp-mcard{contain:layout style}' +
+      '.vp-mval,.vp-statbar,.vp-bar-left{font-variant-numeric:tabular-nums}' +
+      '.vp-wcard{border:1px solid rgba(148,163,184,.14);border-left-width:5px;border-radius:12px;padding:11px;margin-bottom:9px;background:linear-gradient(180deg,rgba(30,41,59,.96),rgba(15,23,42,.98));box-shadow:0 6px 18px rgba(0,0,0,.38);transition:border-color .18s ease,transform .15s ease}' +
+      '.vp-btn{min-height:32px;padding:6px 9px;border-radius:8px;letter-spacing:.2px;transition:transform .1s ease,filter .15s ease,background-color .15s ease}' +
+      '.vp-btn:hover{filter:brightness(1.08)}' +
+      '.vp-btn:active{transform:scale(.97);filter:brightness(.92)}' +
+      '.vp-dinp{min-height:34px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.28);background:rgba(2,6,23,.72);transition:border-color .15s ease,box-shadow .15s ease}' +
+      '.vp-dinp:focus{border-color:#fbbf24;box-shadow:0 0 0 2px rgba(251,191,36,.2)}' +
+      '.vp-direct-row{background:rgba(2,6,23,.42);border:1px solid rgba(148,163,184,.12);border-radius:9px;padding:7px;margin-top:8px}' +
+      '.vp-tab{padding:9px 4px;font-size:11.5px;letter-spacing:.2px;transition:color .15s ease,background-color .15s ease}' +
+      '.vp-box-card{border:1px solid rgba(148,163,184,.16);border-radius:11px;padding:11px;background:linear-gradient(180deg,rgba(15,23,42,.92),rgba(9,13,22,.96));box-shadow:0 4px 14px rgba(0,0,0,.32)}' +
+      '.vp-concierge-strip{display:flex;align-items:center;justify-content:space-between;gap:8px;background:linear-gradient(90deg,rgba(245,158,11,.14),rgba(56,189,248,.10));border:1px solid rgba(251,191,36,.28);border-radius:10px;padding:7px 10px;margin-bottom:8px;font-size:11px;color:#e2e8f0}' +
       '@keyframes vpSnipeGlow{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.55),0 2px 8px rgba(0,0,0,.45)}50%{box-shadow:0 0 14px 2px rgba(245,158,11,.75),0 2px 8px rgba(0,0,0,.45)}}' +
       '.vp-snipe-glow{animation:vpSnipeGlow 1.1s ease-in-out infinite}' +
       '@keyframes vpWinSlideIn{0%{opacity:0;transform:translate3d(0,-20px,0) scale(.96)}15%{opacity:1;transform:translate3d(0,0,0) scale(1)}85%{opacity:1}100%{opacity:0;transform:translate3d(0,-12px,0) scale(.98)}}' +
@@ -535,7 +546,7 @@
     splash.className = 'vp-splash';
     splash.innerHTML =
       '<div class="vp-splash-badge">⚡</div>' +
-      '<div class="vp-splash-title">CARDSVIZLATI PRO VIP</div>' +
+      '<div class="vp-splash-title">CARDSVIZLATI PRO · CONCIERGE</div>' +
       '<div class="vp-splash-sub">戰情室與背景守護啟動中...</div>';
     root.append(bar, panel, modalBg, toast, splash);
     setTimeout(function() {
@@ -700,6 +711,49 @@
     var watchList = d.createElement('div');
 
     registerTab('watch', '🎯 搶標(0)', 10, function(sec) {
+      var cStrip = d.createElement('div');
+      cStrip.className = 'vp-concierge-strip';
+      cStrip.innerHTML =
+        '<div style="display:flex;align-items:center;gap:6px;min-width:0;">' +
+          '<span class="vp-vip-pill">CONCIERGE</span>' +
+          '<span id="vp-focus-hint" style="color:#cbd5e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">尊榮禮賓戰情室就緒 · 零干擾純前端優化</span>' +
+        '</div>' +
+        '<div style="display:flex;gap:5px;flex-shrink:0;">' +
+          '<button type="button" id="vp-btn-focus-soon" class="vp-btn vp-btn-gold" style="min-height:26px;padding:3px 8px;font-size:11px;">🎯 聚焦最近</button>' +
+          '<button type="button" id="vp-btn-go-vip" class="vp-btn vp-btn-slate" style="min-height:26px;padding:3px 8px;font-size:11px;">👑 策略</button>' +
+        '</div>';
+      sec.appendChild(cStrip);
+      setTimeout(function() {
+        var fBtn = d.getElementById('vp-btn-focus-soon');
+        var vBtn = d.getElementById('vp-btn-go-vip');
+        if (fBtn) {
+          fBtn.onclick = function() {
+            var bestKey = null, bestSec = 9999999;
+            Object.keys(workers).forEach(function(wk) {
+              var ww = workers[wk], wi = wl[wk];
+              if (!ww || !wi || wi.snap || ww.ended) return;
+              var sVal = (ww.sec !== undefined && ww.sec > 0) ? ww.sec : 9999999;
+              if (sVal < bestSec) { bestSec = sVal; bestKey = wk; }
+            });
+            if (bestKey && workers[bestKey] && workers[bestKey].card) {
+              var targetCard = workers[bestKey].card;
+              if (watchList.firstChild && watchList.firstChild !== targetCard) {
+                watchList.insertBefore(targetCard, watchList.firstChild);
+              }
+              bodyWrap.scrollTo({ top: 0, behavior: 'smooth' });
+              targetCard.style.outline = '2px solid #fbbf24';
+              setTimeout(function() { if (targetCard) targetCard.style.outline = ''; }, 1400);
+              showToast('🎯 已聚焦最近倒數卡片：' + (wl[bestKey].nm || ('#' + bestKey)).slice(0, 14));
+            } else {
+              showToast('目前沒有進行中的倒數卡片', '#475569');
+            }
+          };
+        }
+        if (vBtn) {
+          vBtn.onclick = function() { switchTab('vip'); };
+        }
+      }, 0);
+
       var hdr = d.createElement('div');
       hdr.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:#94a3b8;gap:4px;flex-wrap:wrap;';
       var acts = d.createElement('div'); acts.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
@@ -1027,7 +1081,7 @@
       }
       return {
         app: 'CARDSVIZLATI_PRO_BACKUP',
-        ver: 6.5,
+        ver: 6.6,
         exportedAt: new Date().toISOString(),
         keysCount: Object.keys(data).length,
         storage: data
@@ -2925,7 +2979,7 @@
         var it = intelDB.items[k];
         return it && it.ended && cleanWho(it.who);
       }).length;
-      var barTxt = urgentAlert || ('⚡ PRO v6.5 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
+      var barTxt = urgentAlert || ('👑 VIP v6.6 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
       if (barLeft.textContent !== barTxt) barLeft.textContent = barTxt;
 
       syncNativeService(activeCnt, minSec, barTxt);
@@ -2939,7 +2993,7 @@
     }
 
     window.VP_CORE = {
-      ver: 6.5,
+      ver: 6.6,
       cfg: cfg,
       saveCfg: saveCfg,
       wl: wl,
@@ -2987,7 +3041,7 @@
 
     window.VP_SHOW = function() { setMini(!isMini); };
 
-    barLeft.textContent = '⚡ PRO v6.5 啟動中...';
+    barLeft.textContent = '👑 VIP v6.6 啟動中...';
     syncWorkers();
     pollActiveApiForSleepers(true);
     switchTab('watch');
