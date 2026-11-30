@@ -1,0 +1,116 @@
+name: Build Vizlati PRO APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Prepare Project And Apply JS Updates
+        run: |
+          set -e
+          ZIP_FILE=$(find . -maxdepth 3 -name "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            mkdir -p project_src
+            unzip -oq "$ZIP_FILE" -d project_src
+          fi
+
+          SETTINGS_FILE=$(find . -maxdepth 5 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1)
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "Error: Android project (settings.gradle) not found in repository!"
+            find . -maxdepth 4 -not -path '*/.*'
+            exit 1
+          fi
+
+          PROJ_DIR=$(dirname "$SETTINGS_FILE")
+          echo "PROJ_DIR=$PROJ_DIR" >> "$GITHUB_ENV"
+
+          ASSETS_DIR=$(find "$PROJ_DIR" -type d -path "*/src/main/assets" | head -n 1)
+          if [ -n "$ASSETS_DIR" ]; then
+            for f in 1_core_snipe.js 2_market_intel.js 3_fast_draw.js 4_coupon_unmask.js; do
+              if [ -f "$f" ]; then
+                cp -f "$f" "$ASSETS_DIR/$f"
+              fi
+            done
+          fi
+
+          GRADLE_APP=$(find "$PROJ_DIR" -name "build.gradle.kts" -path "*/app/*" | head -n 1)
+          if [ -n "$GRADLE_APP" ]; then
+            NEW_CODE=$((60 + GITHUB_RUN_NUMBER))
+            sed -i "s/versionCode = [0-9]\+/versionCode = $NEW_CODE/" "$GRADLE_APP"
+          fi
+
+      - name: Build And Sign Release APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -e
+          echo "sdk.dir=$ANDROID_HOME" > "$PROJ_DIR/local.properties"
+
+          cd "$PROJ_DIR"
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleRelease --no-daemon --stacktrace
+          else
+            gradle assembleRelease --no-daemon --stacktrace
+          fi
+
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          BUILD_TOOLS_DIR=$(dirname "$BUILD_TOOLS")
+          ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
+
+          KS_PATH="$PWD/release_key.jks"
+          KS_PASS="${KEYSTORE_PASSWORD:-vizlati123}"
+          K_ALIAS="${KEY_ALIAS:-vizlati}"
+          K_PASS="${KEY_PASSWORD:-vizlati123}"
+
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KS_PATH"
+          else
+            keytool -genkeypair -v -keystore "$KS_PATH" \
+              -alias "$K_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KS_PASS" -keypass "$K_PASS" \
+              -dname "CN=Vizlati, OU=Dev, O=Vizlati, L=Taipei, S=Taiwan, C=TW"
+          fi
+
+          RAW_APK=$(find app/build/outputs/apk/release -name "*.apk" ! -name "*unaligned*" | head -n 1)
+          mkdir -p "$GITHUB_WORKSPACE/apk_out"
+          ALIGNED_APK="$GITHUB_WORKSPACE/apk_out/aligned.apk"
+          OUT_NAME="CARDSVIZLATI_PRO_v6.6_run${GITHUB_RUN_NUMBER}.apk"
+          SIGNED_APK="$GITHUB_WORKSPACE/apk_out/$OUT_NAME"
+
+          "$ZIPALIGN" -p -f 4 "$RAW_APK" "$ALIGNED_APK"
+          "$BUILD_TOOLS" sign --ks "$KS_PATH" \
+            --ks-pass "pass:$KS_PASS" \
+            --ks-key-alias "$K_ALIAS" \
+            --key-pass "pass:$K_PASS" \
+            --out "$SIGNED_APK" "$ALIGNED_APK"
+          "$BUILD_TOOLS" verify "$SIGNED_APK"
+          rm -f "$ALIGNED_APK"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vizlati-PRO-APK
+          path: apk_out/*.apk
