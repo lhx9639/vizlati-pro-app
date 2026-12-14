@@ -1452,6 +1452,18 @@
       });
     }
 
+    var autoCheckinAttempted = false;
+    setInterval(function() {
+      try {
+        var txt = (d.body && d.body.innerText) || '';
+        if (/已簽到/.test(txt)) { autoCheckinAttempted = false; return; }
+        if (!autoCheckinAttempted && /每日簽到/.test(txt) && /簽到獲得|立即簽到|免費抽獎機會/.test(txt)) {
+          autoCheckinAttempted = true;
+          directDailyCheckin().catch(function() { autoCheckinAttempted = false; });
+        }
+      } catch (e) {}
+    }, 5000);
+
     var autoShareBusy = false;
     function autoShareWin(manual) {
       if (autoShareBusy) return Promise.resolve(null);
