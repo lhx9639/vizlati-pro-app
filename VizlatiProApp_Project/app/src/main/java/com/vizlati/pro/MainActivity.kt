@@ -120,6 +120,7 @@ class MainActivity : AppCompatActivity() {
         rootLayout.addView(progressBar)
         setContentView(rootLayout)
 
+        checkScriptUpdateAsync()
         setupStealthWebView()
         setupSmartBackNavigation()
 
@@ -157,6 +158,35 @@ class MainActivity : AppCompatActivity() {
     /**
      * 讀取 assets 內建模組並加上單模組 try/catch 與錯誤回報，避免單一模組例外中斷整包腳本
      */
+    private fun checkScriptUpdateAsync() {
+        Thread {
+            try {
+                val names = listOf("4_coupon_unmask.js", "1_core_snipe.js", "2_market_intel.js", "3_fast_draw.js")
+                val dir = java.io.File(filesDir, "vp_scripts").apply { mkdirs() }
+                var updated = false
+                for (name in names) {
+                    val conn = URL("https://raw.githubusercontent.com/lhx9639/vizlati-pro-app/main/" + name).openConnection() as HttpURLConnection
+                    conn.connectTimeout = 8000
+                    conn.readTimeout = 8000
+                    if (conn.responseCode != 200) continue
+                    val text = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+                    if (text.length < 1000) continue
+                    val file = java.io.File(dir, name)
+                    if (!file.exists() || file.readText(Charsets.UTF_8) != text) {
+                        file.writeText(text, Charsets.UTF_8)
+                        updated = true
+                    }
+                }
+                if (updated) {
+                    runOnUiThread {
+                        Toast.makeText(this, "👑 PRO 腳本已自動更新，重新整理頁面後生效", Toast.LENGTH_LONG).show()
+                        webView.reload()
+                    }
+                }
+            } catch (_: Exception) {}
+        }.start()
+    }
+
     private fun buildCombinedUserscriptBundle(): String {
         val assetFiles = listOf(
             "4_coupon_unmask.js",
@@ -179,7 +209,9 @@ class MainActivity : AppCompatActivity() {
 
         for (name in assetFiles) {
             try {
-                val code = assets.open(name).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val cached = java.io.File(filesDir, "vp_scripts/" + name)
+                val code = if (cached.exists() && cached.length() > 1000) cached.readText(Charsets.UTF_8)
+                    else assets.open(name).bufferedReader(Charsets.UTF_8).use { it.readText() }
                 if (code.isBlank()) continue
                 sb.appendLine()
                 sb.appendLine("  /* === $name === */")
