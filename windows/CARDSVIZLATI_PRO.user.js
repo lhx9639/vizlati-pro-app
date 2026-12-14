@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CARDSVIZLATI PRO VVVIP
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.17
+// @version      6.6.18
 // @description  CARDSVIZLATI PRO 戰情室 Windows 版
 // @match        https://cards.vizlati.com/*
 // @grant        none
@@ -2686,7 +2686,7 @@
       '.vp-tabs{overflow:hidden;scrollbar-width:none;flex:0 0 auto!important;flex-shrink:0!important;position:relative;z-index:5}.vp-tabs::-webkit-scrollbar{display:none}.vp-body{min-height:0!important;flex:1 1 auto!important}.vp-panel{top:calc(54px + env(safe-area-inset-top,0px))!important}' +
       '.vp-bar{background:linear-gradient(100deg,rgba(7,11,22,.94),rgba(24,32,54,.92) 55%,rgba(69,45,8,.92))!important;}' +
       'body{padding-top:calc(46px + env(safe-area-inset-top,0px))!important}' +
-      'header{margin-top:calc(46px + env(safe-area-inset-top,0px))!important}' +
+      'header{margin-top:calc(46px + env(safe-area-inset-top,0px))!important;top:calc(46px + env(safe-area-inset-top,0px))!important}' +
       'html{scroll-padding-top:calc(52px + env(safe-area-inset-top,0px))!important}' +
       '.vp-panel{background:radial-gradient(120% 70% at 50% 0%,rgba(245,158,11,.12),transparent 52%),linear-gradient(180deg,rgba(13,20,38,.97),rgba(7,11,22,.98))!important}' +
       '.vp-body{overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}' +
