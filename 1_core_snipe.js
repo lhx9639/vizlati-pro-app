@@ -778,6 +778,7 @@
       '.vp-bar{background:linear-gradient(100deg,rgba(7,11,22,.94),rgba(24,32,54,.92) 55%,rgba(69,45,8,.92))!important;}' +
       'body{padding-top:calc(46px + env(safe-area-inset-top,0px))!important}' +
       'header{margin-top:calc(46px + env(safe-area-inset-top,0px))!important}' +
+      'html{scroll-padding-top:calc(52px + env(safe-area-inset-top,0px))!important}' +
       '.vp-panel{background:radial-gradient(120% 70% at 50% 0%,rgba(245,158,11,.12),transparent 52%),linear-gradient(180deg,rgba(13,20,38,.97),rgba(7,11,22,.98))!important}' +
       '.vp-body{overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}' +
       '.vp-modal{max-height:82dvh}' +
