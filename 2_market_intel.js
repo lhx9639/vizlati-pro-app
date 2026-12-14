@@ -1108,7 +1108,7 @@
               snkrBox.textContent = '👟 正在讀取 SNKRDUNK 鞋店成交/掛牌均價…';
               resWrap.appendChild(snkrBox);
               var snkrReqId = (window.__vpSnkrReqId = (window.__vpSnkrReqId || 0) + 1); C.fetchSnkrdunkAvg(intelKw).then(function(sn) { if (snkrReqId !== window.__vpSnkrReqId) return;
-                if (!sn) { snkrBox.textContent = '👟 SNKRDUNK 查無可用價格，請點下方連結人工核對圖片與數量。'; return; }
+                if (!sn) { snkrBox.textContent = '👟 SNKRDUNK 暫無報價，請點下方連結人工核對圖片與數量。'; var ae = statBar.querySelector('#vp-snkr-avg'); if (ae) ae.textContent = '暫無報價'; return; }
                 snkrBox.innerHTML = '👟 SNKRDUNK 鞋店均價：<b>NT$' + C.fmtNum(sn.avgTwd) + '</b>（¥' + C.fmtNum(sn.avgJpy) + ' · 樣本 ' + sn.count + ' · ¥' + C.fmtNum(sn.minJpy) + '～¥' + C.fmtNum(sn.maxJpy) + '）<br><span style="color:#94a3b8;">與平台平均成交價分開顯示；鞋店以英文／日文關鍵字查詢，下單前仍須核對圖片卡名與盒數。</span>';
                 var avgEl = statBar.querySelector('#vp-snkr-avg');
                 if (avgEl) avgEl.textContent = 'NT$' + C.fmtNum(sn.avgTwd);

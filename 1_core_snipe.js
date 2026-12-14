@@ -381,7 +381,7 @@
 
     var snkrdunkCache = {};
     function translateSnkrdunkQuery(query) {
-      var q = String(query || '').trim();
+      var q = String(query || '').replace(/[／：]/g, ' ').replace(/\s+/g, ' ').trim();
       var map = [
         [/30週年/g, '30th Anniversary ポケモン 30周年'], [/寶可夢/g, 'Pokemon ポケモン'],
         [/噴火龍/g, 'Charizard リザードン'], [/皮卡丘/g, 'Pikachu ピカチュウ'],

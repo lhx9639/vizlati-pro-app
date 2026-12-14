@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CARDSVIZLATI PRO VVVIP
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.10
+// @version      6.6.11
 // @description  CARDSVIZLATI PRO 戰情室 Windows 版
 // @match        https://cards.vizlati.com/*
 // @grant        none
@@ -2290,7 +2290,7 @@
 
     var snkrdunkCache = {};
     function translateSnkrdunkQuery(query) {
-      var q = String(query || '').trim();
+      var q = String(query || '').replace(/[／：]/g, ' ').replace(/\s+/g, ' ').trim();
       var map = [
         [/30週年/g, '30th Anniversary ポケモン 30周年'], [/寶可夢/g, 'Pokemon ポケモン'],
         [/噴火龍/g, 'Charizard リザードン'], [/皮卡丘/g, 'Pikachu ピカチュウ'],
@@ -6371,7 +6371,7 @@
               snkrBox.textContent = '👟 正在讀取 SNKRDUNK 鞋店成交/掛牌均價…';
               resWrap.appendChild(snkrBox);
               var snkrReqId = (window.__vpSnkrReqId = (window.__vpSnkrReqId || 0) + 1); C.fetchSnkrdunkAvg(intelKw).then(function(sn) { if (snkrReqId !== window.__vpSnkrReqId) return;
-                if (!sn) { snkrBox.textContent = '👟 SNKRDUNK 查無可用價格，請點下方連結人工核對圖片與數量。'; return; }
+                if (!sn) { snkrBox.textContent = '👟 SNKRDUNK 暫無報價，請點下方連結人工核對圖片與數量。'; var ae = statBar.querySelector('#vp-snkr-avg'); if (ae) ae.textContent = '暫無報價'; return; }
                 snkrBox.innerHTML = '👟 SNKRDUNK 鞋店均價：<b>NT$' + C.fmtNum(sn.avgTwd) + '</b>（¥' + C.fmtNum(sn.avgJpy) + ' · 樣本 ' + sn.count + ' · ¥' + C.fmtNum(sn.minJpy) + '～¥' + C.fmtNum(sn.maxJpy) + '）<br><span style="color:#94a3b8;">與平台平均成交價分開顯示；鞋店以英文／日文關鍵字查詢，下單前仍須核對圖片卡名與盒數。</span>';
                 var avgEl = statBar.querySelector('#vp-snkr-avg');
                 if (avgEl) avgEl.textContent = 'NT$' + C.fmtNum(sn.avgTwd);
@@ -6837,7 +6837,7 @@
           changed = true;
         } else if (/spin\.getChances/i.test(pn)) {
           var ipRem = Math.min(Number(pay.ipDailyRemaining ?? 99), Number(pay.ipHourlyRemaining ?? 99));
-          st.spinRem = Math.max(0, Number(pay.remainingChances || 0)); st.spinIpRem = ipRem;
+          if (pay.remainingChances != null && isFinite(Number(pay.remainingChances))) st.spinRem = Math.max(0, Number(pay.remainingChances)); st.spinIpRem = ipRem;
           changed = true;
         }
       });
@@ -6939,7 +6939,7 @@
           }
           if (sPay && !sPay.__err) {
             var ipRem = Math.min(Number(sPay.ipDailyRemaining ?? 99), Number(sPay.ipHourlyRemaining ?? 99));
-            st.spinRem = Math.max(0, Number(sPay.remainingChances || 0)); st.spinIpRem = ipRem;
+            if (sPay.remainingChances != null && isFinite(Number(sPay.remainingChances))) st.spinRem = Math.max(0, Number(sPay.remainingChances)); st.spinIpRem = ipRem;
           }
           if (isManual) showToast('✅ 已刷新！免費抽 ' + Math.max(0, st.freeRem) + ' 次 ｜ 轉盤 ' + st.spinRem + ' 次');
         })
