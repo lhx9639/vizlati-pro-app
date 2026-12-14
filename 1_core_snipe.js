@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.6.4 Step 4 Premium（頂級會員戰情室＋背景通知＋0.2 秒尾刀）
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.4-step4
+// @version      6.6.4-step4.1
 // @description  Step 1 穩定骨架上恢復 v6.3 核心：登入跳轉 watchdog、完整 VP_CORE 橋接、openBidModal、主控台直出、背景監控、0.2 秒尾刀與原生通知
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
@@ -18,8 +18,8 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    var VERSION = '6.6.4-step4';
-    var BUILD = '2026-12-15-step4-premium';
+    var VERSION = '6.6.4-step4.1';
+    var BUILD = '2026-12-15-step4.1-premium';
     var existingState = window.__VP_CORE_STATE__;
     if (existingState && existingState.version === VERSION && typeof existingState.ensureMounted === 'function') {
       existingState.injectionCount = (existingState.injectionCount || 1) + 1;
@@ -1252,7 +1252,16 @@
           '<div class="vp-premium-kpi"><span>情報實價庫</span><b>' + intelCount + ' 筆</b></div>' +
           '<div class="vp-premium-kpi"><span>電池背景權限</span><b>' + batteryState + '</b></div>' +
           '<div class="vp-premium-kpi"><span>系統健康</span><b>' + (state.errors.length ? ('⚠ ' + state.errors.length + ' 個錯誤') : '● 正常') + '</b></div>' +
-        '</div>';
+        '</div>' +
+        (batteryState === '需允許'
+          ? '<div style="margin-top:10px;font-size:11.5px;color:#fde68a;font-weight:800;">⚠ 點此卡片前往允許背景電池權限，確保鎖屏通知不被系統延遲</div>'
+          : '<div style="margin-top:10px;font-size:11.5px;color:#86efac;font-weight:800;">● 背景守護條件完整，鎖屏與關閉 App 後仍持續監控</div>');
+      premiumCard.style.cursor = batteryState === '需允許' ? 'pointer' : 'default';
+      premiumCard.onclick = function() {
+        if (batteryState === '需允許' && window.VP_NATIVE && typeof window.VP_NATIVE.openBatteryOptimizationSettings === 'function') {
+          window.VP_NATIVE.openBatteryOptimizationSettings();
+        }
+      };
 
       var bBackup = d.createElement('button');
       bBackup.className = 'vp-btn vp-btn-gold';
