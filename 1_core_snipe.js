@@ -1551,12 +1551,15 @@
       var topRival = Object.keys(intelDB.bidders || {}).map(function(k) { return intelDB.bidders[k]; })
         .filter(function(b) { return b && (b.snipes || 0) > 0; })
         .sort(function(a, b) { return (b.snipes || 0) - (a.snipes || 0); })[0];
-      var healthScore = Math.max(0, 100 - state.errors.length * 12);
+      var healthScore = Math.max(0, 1000 - state.errors.length * 120);
       vvvipCard.innerHTML =
         '<div class="vp-vvvip-title">👑 VVVIP 指揮中心</div>' +
         '<div class="vp-vvvip-sub">競標、情報、反尾刀、每日獎勵與背景守護一站整合。所有操作維持正常帳號權限與平台配額，不使用刪文重發、管理員繞過或異常刷獎。</div>' +
         '<div class="vp-premium-grid">' +
-          '<div class="vp-premium-kpi"><span>系統健康</span><b>' + healthScore + ' / 100</b></div>' +
+          '<div class="vp-premium-kpi"><span>VVVIP 評分</span><b>' + healthScore + ' / 1000</b></div>' +
+          '<div class="vp-premium-kpi"><span>尾刀校準</span><b>結標前 0.20 秒</b></div>' +
+          '<div class="vp-premium-kpi"><span>背景守護</span><b>新品＋競標通知</b></div>' +
+          '<div class="vp-premium-kpi"><span>跨平台</span><b>Android＋Windows</b></div>' +
           '<div class="vp-premium-kpi"><span>最高風險對手</span><b>' + (topRival ? topRival.name : '尚無資料') + '</b></div>' +
           '<div class="vp-premium-kpi"><span>反尾刀</span><b>' + (cfg.antiSniper ? '● 守護中' : '○ 已關閉') + '</b></div>' +
            '<div class="vp-premium-kpi"><span>每日管家</span><b>簽到＋得標分享</b></div>' +
