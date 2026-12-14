@@ -386,6 +386,19 @@
       var cached = snkrdunkCache[q.toLowerCase()];
       if (cached && Date.now() - cached.ts < 20 * 60 * 1000) return Promise.resolve(cached.data);
       var url = 'https://snkrdunk.com/search?keyword=' + encodeURIComponent(q);
+      if (window.VP_NATIVE && typeof window.VP_NATIVE.fetchSnkrdunkPrices === 'function') {
+        return Promise.resolve().then(function() {
+          var prices = JSON.parse(window.VP_NATIVE.fetchSnkrdunkPrices(q) || '[]');
+          if (!prices.length) return null;
+          prices.sort(function(a, b) { return a - b; });
+          var trim = prices.length >= 8 ? prices.slice(Math.floor(prices.length * 0.15), Math.ceil(prices.length * 0.85)) : prices;
+          var avgJpy = Math.round(trim.reduce(function(a, b) { return a + b; }, 0) / trim.length);
+          var jpyTwd = parseFloat(ls.getItem('vp_jpy_twd') || '0.21') || 0.21;
+          var result = { source: 'SNKRDUNK', count: trim.length, avgJpy: avgJpy, avgTwd: Math.round(avgJpy * jpyTwd), jpyTwd: jpyTwd, minJpy: trim[0], maxJpy: trim[trim.length - 1], url: url };
+          snkrdunkCache[q.toLowerCase()] = { ts: Date.now(), data: result };
+          return result;
+        });
+      }
       return fetch(url, { credentials: 'omit', cache: 'no-store' })
         .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
         .then(function(html) {
@@ -454,15 +467,22 @@
       if (soldList.length === 0) {
         return { count: 0, unsoldCount: unsoldList.length, avg: 0, min: 0, max: 0, list: displayList };
       }
-      var sum = 0, totalSum = 0, minP = Infinity, maxP = 0;
       soldList.forEach(function(x) {
         x.qty = parseQuantity(x.nm);
         x.unitP = Math.round(x.p / x.qty);
+      });
+      var sortedUnits = soldList.map(function(x) { return x.unitP; }).sort(function(a, b) { return a - b; });
+      var medUnit = sortedUnits[Math.floor(sortedUnits.length / 2)] || 0;
+      var robustList = soldList.length >= 8 ? soldList.filter(function(x) { return x.unitP >= medUnit / 5 && x.unitP <= medUnit * 5; }) : soldList;
+      if (!robustList.length) robustList = soldList;
+      var sum = 0, totalSum = 0, minP = Infinity, maxP = 0;
+      robustList.forEach(function(x) {
         sum += x.unitP;
         totalSum += x.p;
         if (x.unitP < minP) minP = x.unitP;
         if (x.unitP > maxP) maxP = x.unitP;
       });
+      soldList = robustList;
       return {
         count: soldList.length, unsoldCount: unsoldList.length,
         avg: Math.round(sum / soldList.length), totalAvg: Math.round(totalSum / soldList.length),

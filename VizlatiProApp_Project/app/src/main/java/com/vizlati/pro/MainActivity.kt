@@ -20,6 +20,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.ValueCallback
@@ -564,6 +567,25 @@ class MainActivity : AppCompatActivity() {
                 msg ?: "",
                 highPrio
             )
+        }
+
+        @Keep
+        @JavascriptInterface
+        fun fetchSnkrdunkPrices(query: String?): String {
+            return try {
+                val q = URLEncoder.encode(query ?: "", "UTF-8")
+                val conn = URL("https://snkrdunk.com/search?keyword=" + q).openConnection() as HttpURLConnection
+                conn.connectTimeout = 8000
+                conn.readTimeout = 8000
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+                val html = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+                val prices = Regex("¥([0-9,]+)").findAll(html).mapNotNull {
+                    it.groupValues[1].replace(",", "").toIntOrNull()
+                }.filter { it in 300..5000000 }.toList()
+                org.json.JSONArray(prices).toString()
+            } catch (_: Exception) {
+                "[]"
+            }
         }
 
         @Keep
