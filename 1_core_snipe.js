@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.6.4 Step 4 Premium（頂級會員戰情室＋背景通知＋0.2 秒尾刀）
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.4-step4.2
+// @version      6.6.4-step4.3
 // @description  Step 1 穩定骨架上恢復 v6.3 核心：登入跳轉 watchdog、完整 VP_CORE 橋接、openBidModal、主控台直出、背景監控、0.2 秒尾刀與原生通知
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
@@ -18,8 +18,8 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    var VERSION = '6.6.4-step4.2';
-    var BUILD = '2026-12-15-step4.2-premium';
+    var VERSION = '6.6.4-step4.3';
+    var BUILD = '2026-12-15-step4.3-premium';
     var existingState = window.__VP_CORE_STATE__;
     if (existingState && existingState.version === VERSION && typeof existingState.ensureMounted === 'function') {
       existingState.injectionCount = (existingState.injectionCount || 1) + 1;
@@ -577,7 +577,7 @@
     var styleEl = d.getElementById('vp-style-el') || d.createElement('style');
     styleEl.id = 'vp-style-el';
     styleEl.textContent =
-      '.vp-root{position:fixed!important;inset:0!important;z-index:2147483647!important;pointer-events:none!important;display:block!important;visibility:visible!important;opacity:1!important;transform:translateZ(0)}' +
+      '.vp-root{position:fixed!important;top:0!important;left:0!important;right:0!important;height:0!important;overflow:visible!important;z-index:2147483647!important;pointer-events:none!important;display:block!important;visibility:visible!important;opacity:1!important;transform:none!important}' +
       '.vp-root,.vp-root *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}' +
       '.vp-stage{display:none!important}' +
       '.vp-error-strip{position:fixed!important;top:42px;left:0;right:0;height:32px;z-index:2147483647!important;background:#7f1d1d;color:#fff;display:none;align-items:center;gap:6px;padding:0 8px 0 10px;font-size:11.5px;font-weight:800;pointer-events:auto!important}' +
@@ -608,7 +608,7 @@
       '.vp-toast{position:fixed!important;bottom:74px;left:50%;transform:translateX(-50%);z-index:2147483647!important;background:#059669;color:#fff;padding:8px 16px;border-radius:99px;font-size:13px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.6);pointer-events:none;opacity:0;transition:opacity .25s;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}' +
       '.vp-ifr{position:fixed!important;bottom:0;right:0;width:360px;height:640px;opacity:.001;pointer-events:none!important;z-index:-1;border:0}' +
       /* Step 4 Premium：頂級會員視覺、觸控、安全區與資訊層級 */
-      '.vp-bar{height:calc(46px + env(safe-area-inset-top,0px))!important;padding:env(safe-area-inset-top,0px) 10px 0!important;background:linear-gradient(100deg,rgba(7,11,22,.97),rgba(24,32,54,.96) 55%,rgba(69,45,8,.96))!important;border-bottom:1px solid rgba(245,158,11,.75)!important;backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25);letter-spacing:.1px}' +
+      '.vp-bar{height:calc(46px + env(safe-area-inset-top,0px))!important;padding:env(safe-area-inset-top,0px) 10px 0!important;background:linear-gradient(100deg,rgba(7,11,22,.97),rgba(24,32,54,.96) 55%,rgba(69,45,8,.96))!important;border-bottom:1px solid rgba(245,158,11,.75)!important;letter-spacing:.1px}' +
       '.vp-bar-left{font-size:12.5px;line-height:1.25;text-shadow:0 1px 8px rgba(0,0,0,.55)}' +
       '.vp-bar .vp-btn{min-height:34px;border-radius:999px;padding:7px 12px;box-shadow:0 4px 14px rgba(245,158,11,.28)}' +
       '.vp-error-strip{top:calc(46px + env(safe-area-inset-top,0px))!important}' +
@@ -629,9 +629,9 @@
       '.vp-inp,.vp-dinp{min-height:42px;border-radius:11px;border-color:rgba(148,163,184,.38);background:rgba(5,10,22,.82);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}' +
       '.vp-inp:focus,.vp-dinp:focus{border-color:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.18)}' +
       '.vp-chip{min-height:34px;display:inline-flex;align-items:center;border-radius:999px;padding:7px 11px}.vp-chip.sel{background:linear-gradient(135deg,#fde68a,#f59e0b);color:#111827}' +
-      '.vp-modal-bg{padding:14px;background:rgba(2,6,16,.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}' +
+      '.vp-modal-bg{padding:14px;background:rgba(2,6,16,.82);}' +
       '.vp-modal{border:1px solid rgba(245,158,11,.62);border-radius:20px;background:linear-gradient(165deg,#1c2945,#0d1528);box-shadow:0 26px 70px rgba(0,0,0,.72)}' +
-      '.vp-toast{bottom:calc(84px + env(safe-area-inset-bottom,0px));padding:11px 17px;border:1px solid rgba(255,255,255,.18);box-shadow:0 14px 36px rgba(0,0,0,.48);backdrop-filter:blur(10px)}' +
+      '.vp-toast{bottom:calc(84px + env(safe-area-inset-bottom,0px));padding:11px 17px;border:1px solid rgba(255,255,255,.18);box-shadow:0 14px 36px rgba(0,0,0,.48);}' +
       '.vp-premium-card{background:radial-gradient(110% 130% at 0% 0%,rgba(245,158,11,.28),transparent 48%),linear-gradient(145deg,#1c2945,#0a1122);border:1px solid rgba(245,158,11,.48);border-radius:17px;padding:14px;box-shadow:0 16px 38px rgba(0,0,0,.38)}' +
       '.vp-premium-title{font-size:16px;font-weight:900;color:#fff7d6;letter-spacing:.2px}.vp-premium-sub{font-size:11.5px;color:#b8c4d8;line-height:1.55;margin-top:3px}' +
       '.vp-premium-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.vp-premium-kpi{background:rgba(5,10,22,.58);border:1px solid rgba(148,163,184,.16);border-radius:12px;padding:9px 10px}' +
@@ -640,8 +640,8 @@
       '@media (max-width:380px){.vp-tab{font-size:10.5px;padding-left:1px;padding-right:1px}.vp-bar-left{font-size:11.5px}.vp-body{padding-left:8px;padding-right:8px}}' +
       /* Step 4.2：Gemini 頂級會員細節 */
       '.vp-root,.vp-root *{font-variant-numeric:tabular-nums}' +
-      '.vp-tabs{overflow-x:auto;scrollbar-width:none}.vp-tabs::-webkit-scrollbar{display:none}' +
-      '.vp-bar{background:linear-gradient(100deg,rgba(7,11,22,.94),rgba(24,32,54,.92) 55%,rgba(69,45,8,.92))!important;backdrop-filter:blur(12px) saturate(1.18);-webkit-backdrop-filter:blur(12px) saturate(1.18)}' +
+      '.vp-tabs{overflow:hidden;scrollbar-width:none}.vp-tabs::-webkit-scrollbar{display:none}' +
+      '.vp-bar{background:linear-gradient(100deg,rgba(7,11,22,.94),rgba(24,32,54,.92) 55%,rgba(69,45,8,.92))!important;}' +
       '.vp-panel{background:radial-gradient(120% 70% at 50% 0%,rgba(245,158,11,.12),transparent 52%),linear-gradient(180deg,rgba(13,20,38,.97),rgba(7,11,22,.98))!important}' +
       '.vp-body{overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}' +
       '.vp-modal{max-height:82dvh}' +
@@ -802,7 +802,12 @@
     if (window.visualViewport) {
       var syncViewportHeight = function() {
         var h = window.visualViewport.height || window.innerHeight;
-        panel.style.maxHeight = Math.max(320, h - 118) + 'px';
+        // 只在軟鍵盤明顯開啟時縮小，避免捲動期間反覆改高度造成殘影。
+        if (window.innerHeight - h > 120) {
+          panel.style.maxHeight = Math.max(320, h - 118) + 'px';
+        } else {
+          panel.style.maxHeight = '';
+        }
       };
       window.visualViewport.addEventListener('resize', syncViewportHeight);
       syncViewportHeight();
@@ -854,13 +859,9 @@
         panel.style.setProperty('opacity', '1', 'important');
       }
       if (changed || forcePaint) {
-        root.style.transform = 'translateZ(0)';
+        // 不使用 translateZ/backdrop-filter，避免 Android WebView 捲動殘影與雙重繪製。
+        root.style.transform = 'none';
         void root.offsetHeight;
-        if (window.requestAnimationFrame) {
-          requestAnimationFrame(function() {
-            if (root && root.isConnected) root.style.transform = 'translateZ(0)';
-          });
-        }
       }
       bindWatchdogTargets();
       return root.isConnected && styleEl.isConnected;
@@ -1263,7 +1264,7 @@
       var premiumCard = d.createElement('div');
       premiumCard.className = 'vp-premium-card';
       var watchCount = Object.keys(wl).filter(function(k) { return wl[k] && !wl[k].snap && !wl[k].isBgTest; }).length;
-      var intelCount = intelDB && intelDB.items ? Object.keys(intelDB.items).length : 0;
+      var intelCount = intelDB && intelDB.items ? Object.keys(intelDB.items).filter(function(k) { return intelDB.items[k] && intelDB.items[k].ended && intelDB.items[k].p > 0; }).length : 0;
       var notificationOk = true;
       try {
         if (window.VP_NATIVE && typeof window.VP_NATIVE.hasNotificationPermission === 'function') {
