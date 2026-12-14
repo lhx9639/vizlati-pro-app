@@ -1088,9 +1088,22 @@
             var statBar = d.createElement('div'); statBar.className = 'vp-statbar';
             statBar.innerHTML =
               '<div>真實成交樣本<div class="vp-mval" style="color:#4ade80;">' + st.count + ' 筆</div></div>' +
-              '<div>平均成交價<div class="vp-mval">NT$' + C.fmtNum(st.avg) + '</div></div>' +
-              '<div>成交最低 ~ 最高<div class="vp-mval" style="font-size:11px;color:#38bdf8;">$' + C.fmtNum(st.min) + ' ~ $' + C.fmtNum(st.max) + '</div></div>';
+              '<div>單盒/單件均價<div class="vp-mval">NT$' + C.fmtNum(st.avg) + '</div></div>' +
+              '<div>單盒最低 ~ 最高<div class="vp-mval" style="font-size:11px;color:#38bdf8;">$' + C.fmtNum(st.min) + ' ~ $' + C.fmtNum(st.max) + '</div></div>';
             resWrap.appendChild(statBar);
+            var verifyBox = d.createElement('div');
+            verifyBox.style.cssText = 'background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px;margin-bottom:8px;font-size:11px;color:#cbd5e1;line-height:1.55;';
+            verifyBox.innerHTML = '🔎 價格校驗：查詢數量 <b style="color:#fbbf24;">' + (st.queryQuantity || 1) + ' 盒/件</b>，已用單盒價計算，避免 3 盒誤認 1 盒。請先核對圖片卡名與數量，再看外部成交價。';
+            var linkRow = d.createElement('div');
+            linkRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;';
+            [['WL 圖鑑', st.verify.links.wl], ['SNKRDUNK', st.verify.links.snkrdunk], ['Collectr', st.verify.links.collectr]].forEach(function(pair) {
+              var a = d.createElement('a');
+              a.href = pair[1]; a.target = '_blank'; a.rel = 'noopener noreferrer';
+              a.className = 'vp-btn vp-btn-blue'; a.textContent = pair[0];
+              linkRow.appendChild(a);
+            });
+            verifyBox.appendChild(linkRow);
+            resWrap.appendChild(verifyBox);
 
             if (st.list.length === 0) {
               var emp = d.createElement('div');
@@ -1132,7 +1145,7 @@
               right.style.cssText = 'text-align:right;flex-shrink:0;';
               right.innerHTML =
                 '<div style="font-size:13px;font-weight:800;color:' + (soldWho ? '#fbbf24' : '#64748b') + ';">NT$' + C.fmtNum(it.p) + '</div>' +
-                '<div style="font-size:10px;font-weight:700;color:' + (soldWho ? '#10b981' : '#94a3b8') + ';margin-top:2px;">' + (soldWho ? '✓ 實價成交' : '⚪ 流標價') + '</div>';
+                 '<div style="font-size:10px;font-weight:700;color:' + (soldWho ? '#10b981' : '#94a3b8') + ';margin-top:2px;">' + (soldWho ? '✓ 實價成交' : '⚪ 流標價') + ((it.qty || C.parseQuantity(it.nm)) > 1 ? (' · ' + (it.qty || C.parseQuantity(it.nm)) + '盒 · 單盒NT$' + C.fmtNum(it.unitP || Math.round(it.p / (it.qty || C.parseQuantity(it.nm))))) : '') + '</div>';
 
               row.append(left, right);
               resWrap.appendChild(row);

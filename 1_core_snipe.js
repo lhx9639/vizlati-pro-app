@@ -350,6 +350,35 @@
       emit('intelChange', 'item');
     }
 
+    function parseQuantity(title) {
+      var t = String(title || '');
+      var cn = { '一': 1, '二': 2, '兩': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10 };
+      var m = t.match(/(\d+)\s*(盒|箱|組|入|包)/) || t.match(/一組\s*(\d+)\s*卡/) || t.match(/(\d+)\s*卡\s*(一組|套組)/);
+      if (m) return Math.max(1, parseInt(m[1], 10) || 1);
+      m = t.match(/([一二兩三四五六七八九十])\s*(盒|箱|組|入|包)/);
+      if (m) return cn[m[1]] || 1;
+      if (/原盒原膜|一盒|單盒/.test(t)) return 1;
+      return 1;
+    }
+
+    function verifyPriceIdentity(title, imageAlt) {
+      var qty = parseQuantity(title);
+      var clean = String(title || '').replace(/【.*?】|\[.*?\]|\(.*?\)|（.*?）/g, ' ').trim();
+      var alt = String(imageAlt || '').trim();
+      var confidence = alt && clean && (alt.indexOf(clean.slice(0, 6)) !== -1 || clean.indexOf(alt.slice(0, 6)) !== -1) ? '高' : (alt ? '中' : '需人工確認圖片');
+      var q = encodeURIComponent(clean);
+      return {
+        quantity: qty,
+        confidence: confidence,
+        query: clean,
+        links: {
+          wl: 'https://wlcardall.com/catalog/',
+          snkrdunk: 'https://snkrdunk.com/search?keyword=' + q,
+          collectr: 'https://app.getcollectr.com/search?q=' + q
+        }
+      };
+    }
+
     function calcPriceStats(rawQuery, autoFromTitle, includeUnsold) {
       try {
         var freshRaw = ls.getItem('vp_intel_v5');
@@ -394,13 +423,21 @@
       if (soldList.length === 0) {
         return { count: 0, unsoldCount: unsoldList.length, avg: 0, min: 0, max: 0, list: displayList };
       }
-      var sum = 0, minP = Infinity, maxP = 0;
+      var sum = 0, totalSum = 0, minP = Infinity, maxP = 0;
       soldList.forEach(function(x) {
-        sum += x.p;
-        if (x.p < minP) minP = x.p;
-        if (x.p > maxP) maxP = x.p;
+        x.qty = parseQuantity(x.nm);
+        x.unitP = Math.round(x.p / x.qty);
+        sum += x.unitP;
+        totalSum += x.p;
+        if (x.unitP < minP) minP = x.unitP;
+        if (x.unitP > maxP) maxP = x.unitP;
       });
-      return { count: soldList.length, unsoldCount: unsoldList.length, avg: Math.round(sum / soldList.length), min: minP, max: maxP, list: displayList };
+      return {
+        count: soldList.length, unsoldCount: unsoldList.length,
+        avg: Math.round(sum / soldList.length), totalAvg: Math.round(totalSum / soldList.length),
+        min: minP, max: maxP, list: displayList,
+        queryQuantity: parseQuantity(rawQuery), verify: verifyPriceIdentity(rawQuery, '')
+      };
     }
 
     // 原生 Android WebView 橋接器（倒數 90 秒內每秒即時更新通知列秒數）
@@ -3155,6 +3192,8 @@
       isSniperWho: isSniperWho,
       rivalRisk: rivalRisk,
       calcPriceStats: calcPriceStats,
+      parseQuantity: parseQuantity,
+      verifyPriceIdentity: verifyPriceIdentity,
       saveIntelLazy: saveIntelLazy,
       showToast: showToast,
       notifyNative: notifyNative,
