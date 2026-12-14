@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.6.3 Step 3（背景新品通知＋常駐競標監控＋0.2 秒尾刀）
+// @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.6.4 Step 4 Premium（頂級會員戰情室＋背景通知＋0.2 秒尾刀）
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.3-step3.2
+// @version      6.6.4-step4
 // @description  Step 1 穩定骨架上恢復 v6.3 核心：登入跳轉 watchdog、完整 VP_CORE 橋接、openBidModal、主控台直出、背景監控、0.2 秒尾刀與原生通知
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
@@ -18,8 +18,8 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    var VERSION = '6.6.3-step3.2';
-    var BUILD = '2026-12-15-step3.2';
+    var VERSION = '6.6.4-step4';
+    var BUILD = '2026-12-15-step4-premium';
     var existingState = window.__VP_CORE_STATE__;
     if (existingState && existingState.version === VERSION && typeof existingState.ensureMounted === 'function') {
       existingState.injectionCount = (existingState.injectionCount || 1) + 1;
@@ -606,7 +606,38 @@
       '.vp-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.vp-chip{padding:5px 9px;border-radius:6px;background:#334155;color:#e2e8f0;font-size:12px;font-weight:700;border:1px solid #475569;cursor:pointer;user-select:none}.vp-chip.sel{background:#f59e0b;color:#000;border-color:#f59e0b}' +
       '.vp-tag{display:inline-block;padding:1px 5px;border-radius:4px;font-size:10px;font-weight:800;margin-left:4px}' +
       '.vp-toast{position:fixed!important;bottom:74px;left:50%;transform:translateX(-50%);z-index:2147483647!important;background:#059669;color:#fff;padding:8px 16px;border-radius:99px;font-size:13px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.6);pointer-events:none;opacity:0;transition:opacity .25s;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}' +
-      '.vp-ifr{position:fixed!important;bottom:0;right:0;width:360px;height:640px;opacity:.001;pointer-events:none!important;z-index:-1;border:0}';
+      '.vp-ifr{position:fixed!important;bottom:0;right:0;width:360px;height:640px;opacity:.001;pointer-events:none!important;z-index:-1;border:0}' +
+      /* Step 4 Premium：頂級會員視覺、觸控、安全區與資訊層級 */
+      '.vp-bar{height:calc(46px + env(safe-area-inset-top,0px))!important;padding:env(safe-area-inset-top,0px) 10px 0!important;background:linear-gradient(100deg,rgba(7,11,22,.97),rgba(24,32,54,.96) 55%,rgba(69,45,8,.96))!important;border-bottom:1px solid rgba(245,158,11,.75)!important;backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25);letter-spacing:.1px}' +
+      '.vp-bar-left{font-size:12.5px;line-height:1.25;text-shadow:0 1px 8px rgba(0,0,0,.55)}' +
+      '.vp-bar .vp-btn{min-height:34px;border-radius:999px;padding:7px 12px;box-shadow:0 4px 14px rgba(245,158,11,.28)}' +
+      '.vp-error-strip{top:calc(46px + env(safe-area-inset-top,0px))!important}' +
+      '.vp-panel{top:calc(46px + env(safe-area-inset-top,0px))!important;max-height:calc(100dvh - 118px - env(safe-area-inset-top,0px))!important;background:radial-gradient(120% 70% at 50% 0%,rgba(245,158,11,.13),transparent 52%),linear-gradient(180deg,#0d1426,#070b16)!important;border-bottom:1px solid rgba(245,158,11,.7)!important;border-radius:0 0 18px 18px;overflow:hidden;box-shadow:0 22px 55px rgba(0,0,0,.72)}' +
+      '.vp-root.has-error .vp-panel{top:calc(78px + env(safe-area-inset-top,0px))!important}' +
+      '.vp-tabs{gap:5px;padding:8px 8px 7px;background:rgba(13,20,38,.92);border-bottom:1px solid rgba(148,163,184,.16)}' +
+      '.vp-tab{min-height:38px;display:flex;align-items:center;justify-content:center;border:1px solid transparent;border-radius:11px;font-size:11.5px;color:#9fb0c7;transition:all .16s ease}' +
+      '.vp-tab.active{color:#111827;background:linear-gradient(135deg,#fde68a,#f59e0b);border-color:rgba(253,230,138,.8);box-shadow:0 6px 18px rgba(245,158,11,.30)}' +
+      '.vp-body{padding:12px 11px calc(86px + env(safe-area-inset-bottom,0px));scrollbar-width:thin;scrollbar-color:#475569 transparent}' +
+      '.vp-btn{min-height:36px;border-radius:10px;padding:8px 10px;font-size:12px;letter-spacing:.1px;transition:transform .12s ease,filter .12s ease,box-shadow .12s ease}' +
+      '.vp-btn:active{transform:scale(.975);filter:brightness(1.08)}' +
+      '.vp-btn-gold{background:linear-gradient(135deg,#fde68a,#f59e0b);color:#111827;box-shadow:0 6px 18px rgba(245,158,11,.24)}' +
+      '.vp-btn-green{background:linear-gradient(135deg,#34d399,#059669);color:#fff}.vp-btn-blue{background:linear-gradient(135deg,#60a5fa,#2563eb);color:#fff}.vp-btn-purple{background:linear-gradient(135deg,#c084fc,#7c3aed);color:#fff}.vp-btn-red{background:linear-gradient(135deg,#fb7185,#dc2626);color:#fff}.vp-btn-slate{background:linear-gradient(180deg,#3b4a63,#273449);color:#f8fafc;border:1px solid rgba(148,163,184,.18)}' +
+      '.vp-wcard,.vp-mcard{background:linear-gradient(160deg,rgba(35,48,76,.96),rgba(17,25,43,.98));border:1px solid rgba(148,163,184,.16);border-left:4px solid #f59e0b;border-radius:15px;padding:12px;margin-bottom:10px;box-shadow:0 10px 28px rgba(0,0,0,.34)}' +
+      '.vp-wtitle{font-size:13.5px;line-height:1.38;letter-spacing:.1px}.vp-status{border-radius:999px;padding:3px 8px;line-height:1.35}' +
+      '.vp-metrics{background:rgba(5,10,22,.72);border:1px solid rgba(148,163,184,.13);border-radius:12px;padding:9px}.vp-mval{font-size:14px}' +
+      '.vp-statbar{background:rgba(5,10,22,.66);border-color:rgba(148,163,184,.16);border-radius:13px;padding:10px}' +
+      '.vp-inp,.vp-dinp{min-height:42px;border-radius:11px;border-color:rgba(148,163,184,.38);background:rgba(5,10,22,.82);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}' +
+      '.vp-inp:focus,.vp-dinp:focus{border-color:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.18)}' +
+      '.vp-chip{min-height:34px;display:inline-flex;align-items:center;border-radius:999px;padding:7px 11px}.vp-chip.sel{background:linear-gradient(135deg,#fde68a,#f59e0b);color:#111827}' +
+      '.vp-modal-bg{padding:14px;background:rgba(2,6,16,.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}' +
+      '.vp-modal{border:1px solid rgba(245,158,11,.62);border-radius:20px;background:linear-gradient(165deg,#1c2945,#0d1528);box-shadow:0 26px 70px rgba(0,0,0,.72)}' +
+      '.vp-toast{bottom:calc(84px + env(safe-area-inset-bottom,0px));padding:11px 17px;border:1px solid rgba(255,255,255,.18);box-shadow:0 14px 36px rgba(0,0,0,.48);backdrop-filter:blur(10px)}' +
+      '.vp-premium-card{background:radial-gradient(110% 130% at 0% 0%,rgba(245,158,11,.28),transparent 48%),linear-gradient(145deg,#1c2945,#0a1122);border:1px solid rgba(245,158,11,.48);border-radius:17px;padding:14px;box-shadow:0 16px 38px rgba(0,0,0,.38)}' +
+      '.vp-premium-title{font-size:16px;font-weight:900;color:#fff7d6;letter-spacing:.2px}.vp-premium-sub{font-size:11.5px;color:#b8c4d8;line-height:1.55;margin-top:3px}' +
+      '.vp-premium-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.vp-premium-kpi{background:rgba(5,10,22,.58);border:1px solid rgba(148,163,184,.16);border-radius:12px;padding:9px 10px}' +
+      '.vp-premium-kpi b{display:block;font-size:14px;color:#fde68a;margin-top:2px}.vp-premium-kpi span{font-size:10.5px;color:#94a3b8;font-weight:700}' +
+      '#vp-fd-root{bottom:calc(84px + env(safe-area-inset-bottom,0px))!important;filter:drop-shadow(0 12px 24px rgba(0,0,0,.42))}' +
+      '@media (max-width:380px){.vp-tab{font-size:10.5px;padding-left:1px;padding-right:1px}.vp-bar-left{font-size:11.5px}.vp-body{padding-left:8px;padding-right:8px}}';
     if (!styleEl.parentNode) d.head.appendChild(styleEl);
 
     d.querySelectorAll('#vp-ui-wrap, .vp-root').forEach(function(oldUi) { oldUi.remove(); });
@@ -748,7 +779,7 @@
     function setMini(val) {
       isMini = Boolean(val);
       panel.style.display = isMini ? 'none' : 'flex';
-      barToggleBtn.textContent = isMini ? '展開戰情室 ▾' : '縮小逛網站 ▴';
+      barToggleBtn.textContent = isMini ? '展開 ▾' : '收合 ▴';
       if (!isMini) switchTab(activeTab);
     }
     barToggleBtn.onclick = function() { setMini(!isMini); };
@@ -1199,7 +1230,29 @@
     function renderCfgTab(sec) {
       sec.innerHTML = '';
       var wrap = d.createElement('div');
-      wrap.style.cssText = 'background:#1e293b;padding:14px;border-radius:10px;display:flex;flex-direction:column;gap:10px;';
+      wrap.style.cssText = 'background:transparent;padding:0;display:flex;flex-direction:column;gap:10px;';
+
+      var premiumCard = d.createElement('div');
+      premiumCard.className = 'vp-premium-card';
+      var watchCount = Object.keys(wl).filter(function(k) { return wl[k] && !wl[k].snap && !wl[k].isBgTest; }).length;
+      var intelCount = intelDB && intelDB.items ? Object.keys(intelDB.items).length : 0;
+      var batteryState = '待確認';
+      try {
+        if (window.VP_NATIVE && typeof window.VP_NATIVE.isIgnoringBatteryOptimizations === 'function') {
+          batteryState = window.VP_NATIVE.isIgnoringBatteryOptimizations() ? '不受限制' : '需允許';
+        }
+      } catch (e) {}
+      premiumCard.innerHTML =
+        '<div class="vp-premium-title">👑 PRO Premium 戰情室</div>' +
+        '<div class="vp-premium-sub">背景新品監控、競標常駐通知、情報庫與壓秒引擎集中管理。關閉 App 後仍由原生服務守護。</div>' +
+        '<div class="vp-premium-grid">' +
+          '<div class="vp-premium-kpi"><span>背景監控</span><b>' + (cfg.bgMonitor ? '● 守護中' : '○ 已關閉') + '</b></div>' +
+          '<div class="vp-premium-kpi"><span>新品通知</span><b>' + (cfg.newListingNotify ? '每 15 秒檢查' : '已關閉') + '</b></div>' +
+          '<div class="vp-premium-kpi"><span>關注競標</span><b>' + watchCount + ' 張</b></div>' +
+          '<div class="vp-premium-kpi"><span>情報實價庫</span><b>' + intelCount + ' 筆</b></div>' +
+          '<div class="vp-premium-kpi"><span>電池背景權限</span><b>' + batteryState + '</b></div>' +
+          '<div class="vp-premium-kpi"><span>系統健康</span><b>' + (state.errors.length ? ('⚠ ' + state.errors.length + ' 個錯誤') : '● 正常') + '</b></div>' +
+        '</div>';
 
       var bBackup = d.createElement('button');
       bBackup.className = 'vp-btn vp-btn-gold';
@@ -1385,7 +1438,7 @@
         }
       };
 
-      wrap.append(bBackup, bTestBg, basicDiv, bSave, guardBox, bHuman, bQuiet, bSkipSign, bSkipWon, bReloadAll, bBgMonitor, bNewListing, keywordBox, bBattery);
+      wrap.append(premiumCard, bBgMonitor, bNewListing, keywordBox, bBattery, bBackup, basicDiv, bSave, guardBox, bHuman, bQuiet, bSkipSign, bSkipWon, bReloadAll, bTestBg);
       wrap.appendChild(bTestVibeNow);
       wrap.appendChild(bTestVibeBg);
 
@@ -1402,7 +1455,7 @@
             }).join('\n')
           : '目前沒有錯誤。';
         diagBox.textContent =
-          'Step 2 啟動自檢\n' +
+          'PRO Premium 啟動自檢\n' +
           '版本：' + VERSION + '（' + BUILD + '）\n' +
           '注入次數：' + state.injectionCount + '｜自動重新掛載：' + state.remountCount + '｜路由變化：' + state.routeChangeCount + '\n' +
           '根節點：' + (root && root.isConnected ? '已連接' : '未連接') + '｜樣式：' + (styleEl && styleEl.isConnected ? '已連接' : '未連接') + '\n' +
@@ -1422,7 +1475,7 @@
       bDiagError.className = 'vp-btn vp-btn-red';
       bDiagError.textContent = '測試錯誤條';
       bDiagError.onclick = function() {
-        vpRunModule('diagnostic-test', function() { throw new Error('Step 2 故意觸發的測試錯誤'); });
+        vpRunModule('diagnostic-test', function() { throw new Error('Premium 故意觸發的測試錯誤'); });
         refreshDiagnostics();
       };
       var bDiagRemount = d.createElement('button');
@@ -2742,7 +2795,7 @@
         var it = intelDB.items[k];
         return it && it.ended && cleanWho(it.who);
       }).length;
-      var barTxt = urgentAlert || ('⚡ PRO v6.6.3 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
+      var barTxt = urgentAlert || ('⚡ PRO v6.6.4 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
       if (barLeft.textContent !== barTxt) barLeft.textContent = barTxt;
 
       syncNativeWatchlist();
@@ -2829,7 +2882,7 @@
 
     window.VP_SHOW = function() { setMini(!isMini); };
 
-    barLeft.textContent = '⚡ PRO v6.6.3 啟動中...';
+    barLeft.textContent = '⚡ PRO v6.6.4 啟動中...';
     vpRunModule('sync-workers-init', syncWorkers);
     vpRunModule('sleeper-poll-init', function() { pollActiveApiForSleepers(true); });
     switchTab('watch');
