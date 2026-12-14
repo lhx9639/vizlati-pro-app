@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CARDSVIZLATI PRO VVVIP
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.12
+// @version      6.6.13
 // @description  CARDSVIZLATI PRO 戰情室 Windows 版
 // @match        https://cards.vizlati.com/*
 // @grant        none
@@ -6941,6 +6941,11 @@
             var ipRem = Math.min(Number(sPay.ipDailyRemaining ?? 99), Number(sPay.ipHourlyRemaining ?? 99));
             if (sPay.remainingChances != null && isFinite(Number(sPay.remainingChances))) st.spinRem = Math.max(0, Number(sPay.remainingChances)); st.spinIpRem = ipRem;
           }
+          try {
+            var bodyTxt = (document.body && document.body.innerText) || '';
+            var dm = bodyTxt.match(/轉盤機會\s*(\d+)\s*次/);
+            if (dm) st.spinRem = Math.max(st.spinRem, parseInt(dm[1], 10) || 0);
+          } catch (e) {}
           if (isManual) showToast('✅ 已刷新！免費抽 ' + Math.max(0, st.freeRem) + ' 次 ｜ 轉盤 ' + st.spinRem + ' 次');
         })
         .catch(function() {
