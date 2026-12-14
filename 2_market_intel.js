@@ -1088,9 +1088,23 @@
             var statBar = d.createElement('div'); statBar.className = 'vp-statbar';
             statBar.innerHTML =
               '<div>真實成交樣本<div class="vp-mval" style="color:#4ade80;">' + st.count + ' 筆</div></div>' +
-              '<div>單盒/單件均價<div class="vp-mval">NT$' + C.fmtNum(st.avg) + '</div></div>' +
+              '<div>鞋店單盒均價<div class="vp-mval">NT$' + C.fmtNum(st.avg) + '</div></div>' +
               '<div>單盒最低 ~ 最高<div class="vp-mval" style="font-size:11px;color:#38bdf8;">$' + C.fmtNum(st.min) + ' ~ $' + C.fmtNum(st.max) + '</div></div>';
             resWrap.appendChild(statBar);
+            if (intelKw && C.fetchSnkrdunkAvg) {
+              var snkrBox = d.createElement('div');
+              snkrBox.style.cssText = 'background:#111827;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin-bottom:8px;font-size:11.5px;color:#fde68a;';
+              snkrBox.textContent = '👟 正在讀取 SNKRDUNK 鞋店成交/掛牌均價…';
+              resWrap.appendChild(snkrBox);
+              C.fetchSnkrdunkAvg(intelKw).then(function(sn) {
+                if (!sn) { snkrBox.textContent = '👟 SNKRDUNK 查無可用價格，請點下方連結人工核對圖片與數量。'; return; }
+                snkrBox.innerHTML = '👟 SNKRDUNK 鞋店均價：<b>NT$' + C.fmtNum(sn.avgTwd) + '</b>（¥' + C.fmtNum(sn.avgJpy) + ' · 樣本 ' + sn.count + ' · ¥' + C.fmtNum(sn.minJpy) + '～¥' + C.fmtNum(sn.maxJpy) + '）<br><span style="color:#94a3b8;">已取代平台結標均價作為主要參考；下單前仍須核對圖片卡名與盒數。</span>';
+                var avgEl = statBar.querySelectorAll('.vp-mval')[1];
+                if (avgEl) avgEl.textContent = 'NT$' + C.fmtNum(sn.avgTwd);
+              }).catch(function() {
+                snkrBox.textContent = '👟 SNKRDUNK 直接讀取受瀏覽器跨站限制，請點下方 SNKRDUNK 連結核對；目前先顯示平台單盒均價。';
+              });
+            }
             var verifyBox = d.createElement('div');
             verifyBox.style.cssText = 'background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px;margin-bottom:8px;font-size:11px;color:#cbd5e1;line-height:1.55;';
             verifyBox.innerHTML = '🔎 價格校驗：查詢數量 <b style="color:#fbbf24;">' + (st.queryQuantity || 1) + ' 盒/件</b>，已用單盒價計算，避免 3 盒誤認 1 盒。請先核對圖片卡名與數量，再看外部成交價。';

@@ -379,6 +379,32 @@
       };
     }
 
+    function fetchSnkrdunkAvg(query) {
+      var q = String(query || '').trim();
+      if (!q) return Promise.resolve(null);
+      var url = 'https://snkrdunk.com/search?keyword=' + encodeURIComponent(q);
+      return fetch(url, { credentials: 'omit', cache: 'no-store' })
+        .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+        .then(function(html) {
+          var prices = [];
+          var re = /¥([\d,]+)/g, m;
+          while ((m = re.exec(html)) !== null) {
+            var v = parseInt(m[1].replace(/,/g, ''), 10);
+            if (v >= 300 && v <= 5000000) prices.push(v);
+          }
+          if (!prices.length) return null;
+          prices.sort(function(a, b) { return a - b; });
+          var trim = prices.length >= 8 ? prices.slice(Math.floor(prices.length * 0.15), Math.ceil(prices.length * 0.85)) : prices;
+          var avgJpy = Math.round(trim.reduce(function(a, b) { return a + b; }, 0) / trim.length);
+          var jpyTwd = parseFloat(ls.getItem('vp_jpy_twd') || '0.21') || 0.21;
+          return {
+            source: 'SNKRDUNK', count: trim.length, avgJpy: avgJpy,
+            avgTwd: Math.round(avgJpy * jpyTwd),
+            minJpy: trim[0], maxJpy: trim[trim.length - 1], url: url
+          };
+        });
+    }
+
     function calcPriceStats(rawQuery, autoFromTitle, includeUnsold) {
       try {
         var freshRaw = ls.getItem('vp_intel_v5');
@@ -3194,6 +3220,7 @@
       calcPriceStats: calcPriceStats,
       parseQuantity: parseQuantity,
       verifyPriceIdentity: verifyPriceIdentity,
+      fetchSnkrdunkAvg: fetchSnkrdunkAvg,
       saveIntelLazy: saveIntelLazy,
       showToast: showToast,
       notifyNative: notifyNative,
