@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.6.2 Step 2.1（登入不消失＋VP_CORE 橋接＋0.2 秒尾刀）
+// @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.6.3 Step 3（背景新品通知＋常駐競標監控＋0.2 秒尾刀）
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.2-step2.1
+// @version      6.6.3-step3
 // @description  Step 1 穩定骨架上恢復 v6.3 核心：登入跳轉 watchdog、完整 VP_CORE 橋接、openBidModal、主控台直出、背景監控、0.2 秒尾刀與原生通知
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
@@ -18,8 +18,8 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    var VERSION = '6.6.2-step2.1';
-    var BUILD = '2026-12-15-step2.1';
+    var VERSION = '6.6.3-step3';
+    var BUILD = '2026-12-15-step3';
     var existingState = window.__VP_CORE_STATE__;
     if (existingState && existingState.version === VERSION && typeof existingState.ensureMounted === 'function') {
       existingState.injectionCount = (existingState.injectionCount || 1) + 1;
@@ -157,7 +157,10 @@
       quietSnipe: ls.getItem('vp_quiet_snipe') !== '0',
       autoSkipWon: ls.getItem('vp_skip_won') !== '0',
       autoSkipSign: ls.getItem('vp_skip_sign') !== '0',
-      autoPatrol: ls.getItem('vp_patrol') !== '0'
+      autoPatrol: ls.getItem('vp_patrol') !== '0',
+      bgMonitor: ls.getItem('vp_bg_monitor') !== '0',
+      newListingNotify: ls.getItem('vp_new_listing_notify') !== '0',
+      newListingKeywords: ls.getItem('vp_new_listing_keywords') || ''
     };
 
     function saveCfg() {
@@ -172,6 +175,9 @@
       ls.setItem('vp_skip_won', cfg.autoSkipWon ? '1' : '0');
       ls.setItem('vp_skip_sign', cfg.autoSkipSign ? '1' : '0');
       ls.setItem('vp_patrol', cfg.autoPatrol ? '1' : '0');
+      ls.setItem('vp_bg_monitor', cfg.bgMonitor ? '1' : '0');
+      ls.setItem('vp_new_listing_notify', cfg.newListingNotify ? '1' : '0');
+      ls.setItem('vp_new_listing_keywords', cfg.newListingKeywords || '');
     }
 
     var wl = {};
@@ -312,7 +318,7 @@
       if (isNewActive) {
         pushIntelFeed('NEW', '🆕 新卡開標：' + nm + (price ? ' ($' + fmtNum(price) + ')' : ''), sid, price);
         showToast('🚨 發現新開標：' + nm.slice(0, 15), '#d97706');
-        notifyNative('🆕 新卡上架開標', nm + (price ? ' · NT$ ' + fmtNum(price) : ''), false);
+        // 新品通知由原生背景服務統一發送，避免 App 開啟時與 JS 重複通知。
       }
       saveIntelLazy();
       emit('intelChange', 'item');
@@ -375,7 +381,7 @@
 
     var lastNativeWatchSig = '';
     function syncNativeWatchlist() {
-      if (!window.VP_NATIVE || typeof window.VP_NATIVE.syncWatchlistJson !== 'function') return;
+      if (!window.VP_NATIVE || (typeof window.VP_NATIVE.syncBackgroundMonitorJson !== 'function' && typeof window.VP_NATIVE.syncWatchlistJson !== 'function')) return;
       try {
         var activeItems = [];
         Object.keys(wl).forEach(function(k) {
@@ -384,10 +390,14 @@
             activeItems.push({ id: String(k), nm: String(it.nm || ''), m: Number(it.m) || 0, auto: it.auto !== false });
           }
         });
-        var sig = JSON.stringify({ u: cfg.u || '', items: activeItems });
+        var sig = JSON.stringify({ u: cfg.u || '', enabled: cfg.bgMonitor !== false, newListings: cfg.newListingNotify !== false, keywords: cfg.newListingKeywords || '', items: activeItems });
         if (sig === lastNativeWatchSig) return;
         lastNativeWatchSig = sig;
-        window.VP_NATIVE.syncWatchlistJson(sig);
+        if (typeof window.VP_NATIVE.syncBackgroundMonitorJson === 'function') {
+          window.VP_NATIVE.syncBackgroundMonitorJson(sig);
+        } else {
+          window.VP_NATIVE.syncWatchlistJson(sig);
+        }
       } catch (e) {}
     }
 
@@ -1290,7 +1300,75 @@
         showToast('已重新整理所有背景搶標連線！', '#2563eb');
       };
 
-      wrap.append(bBackup, bTestBg, basicDiv, bSave, guardBox, bHuman, bQuiet, bSkipSign, bSkipWon, bReloadAll);
+      var bBgMonitor = d.createElement('button');
+      bBgMonitor.className = 'vp-btn ' + (cfg.bgMonitor ? 'vp-btn-green' : 'vp-btn-slate'); bBgMonitor.style.padding = '10px';
+      bBgMonitor.textContent = cfg.bgMonitor
+        ? '🔔 背景常駐監控（關閉 App 仍顯示通知）：開啟中'
+        : '🔕 背景常駐監控：已關閉';
+      bBgMonitor.onclick = function() {
+        cfg.bgMonitor = !cfg.bgMonitor;
+        saveCfg();
+        lastNativeWatchSig = '';
+        syncNativeWatchlist();
+        renderCfgTab(sec);
+        showToast(cfg.bgMonitor ? '🔔 已開啟背景常駐監控' : '🔕 已關閉背景常駐監控', '#2563eb');
+      };
+
+      var bNewListing = d.createElement('button');
+      bNewListing.className = 'vp-btn ' + (cfg.newListingNotify ? 'vp-btn-green' : 'vp-btn-slate'); bNewListing.style.padding = '10px';
+      bNewListing.textContent = cfg.newListingNotify
+        ? '🆕 新商品上架即時通知（每 15 秒檢查）：開啟中'
+        : '🆕 新商品上架即時通知：已關閉';
+      bNewListing.onclick = function() {
+        cfg.newListingNotify = !cfg.newListingNotify;
+        if (cfg.newListingNotify) cfg.bgMonitor = true;
+        saveCfg();
+        lastNativeWatchSig = '';
+        syncNativeWatchlist();
+        renderCfgTab(sec);
+      };
+
+      var keywordBox = d.createElement('div');
+      keywordBox.style.cssText = 'background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;';
+      var keywordLabel = d.createElement('div');
+      keywordLabel.style.cssText = 'font-size:12px;color:#cbd5e1;margin-bottom:6px;font-weight:700;';
+      keywordLabel.textContent = '新品通知關鍵字（空白＝全部通知，可用逗號分隔）：';
+      var keywordInput = d.createElement('input');
+      keywordInput.className = 'vp-inp';
+      keywordInput.style.fontSize = '14px';
+      keywordInput.placeholder = '例如：噴火龍, 皮卡丘, PSA 10';
+      keywordInput.value = cfg.newListingKeywords || '';
+      var keywordSave = d.createElement('button');
+      keywordSave.className = 'vp-btn vp-btn-blue';
+      keywordSave.style.cssText = 'width:100%;padding:9px;margin-top:7px;';
+      keywordSave.textContent = '💾 儲存新品關鍵字';
+      keywordSave.onclick = function() {
+        cfg.newListingKeywords = (keywordInput.value || '').trim();
+        saveCfg();
+        lastNativeWatchSig = '';
+        syncNativeWatchlist();
+        showToast('✅ 新品通知關鍵字已儲存');
+      };
+      keywordBox.append(keywordLabel, keywordInput, keywordSave);
+
+      var bBattery = d.createElement('button');
+      bBattery.className = 'vp-btn vp-btn-gold'; bBattery.style.padding = '10px';
+      var batteryOk = false;
+      try {
+        batteryOk = Boolean(window.VP_NATIVE && typeof window.VP_NATIVE.isIgnoringBatteryOptimizations === 'function' && window.VP_NATIVE.isIgnoringBatteryOptimizations());
+      } catch (e) {}
+      bBattery.textContent = batteryOk
+        ? '🔋 背景電池最佳化：已允許不受限制'
+        : '🔋 允許背景監控不受電池最佳化限制';
+      bBattery.onclick = function() {
+        if (window.VP_NATIVE && typeof window.VP_NATIVE.openBatteryOptimizationSettings === 'function') {
+          window.VP_NATIVE.openBatteryOptimizationSettings();
+        } else {
+          showToast('此 APK 尚未包含 Step 3 原生背景監控', '#d97706');
+        }
+      };
+
+      wrap.append(bBackup, bTestBg, basicDiv, bSave, guardBox, bHuman, bQuiet, bSkipSign, bSkipWon, bReloadAll, bBgMonitor, bNewListing, keywordBox, bBattery);
       wrap.appendChild(bTestVibeNow);
       wrap.appendChild(bTestVibeBg);
 
@@ -2647,7 +2725,7 @@
         var it = intelDB.items[k];
         return it && it.ended && cleanWho(it.who);
       }).length;
-      var barTxt = urgentAlert || ('⚡ PRO v6.6.2 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
+      var barTxt = urgentAlert || ('⚡ PRO v6.6.3 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
       if (barLeft.textContent !== barTxt) barLeft.textContent = barTxt;
 
       syncNativeWatchlist();
@@ -2734,7 +2812,7 @@
 
     window.VP_SHOW = function() { setMini(!isMini); };
 
-    barLeft.textContent = '⚡ PRO v6.6.2 啟動中...';
+    barLeft.textContent = '⚡ PRO v6.6.3 啟動中...';
     vpRunModule('sync-workers-init', syncWorkers);
     vpRunModule('sleeper-poll-init', function() { pollActiveApiForSleepers(true); });
     switchTab('watch');

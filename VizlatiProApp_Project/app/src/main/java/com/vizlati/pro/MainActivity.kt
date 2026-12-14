@@ -12,6 +12,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.PowerManager
+import android.provider.Settings
 import android.provider.MediaStore
 import android.view.Gravity
 import android.view.View
@@ -78,6 +80,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         SnipeForegroundService.ensureChannels(this)
+        SnipeForegroundService.startMonitorIfEnabled(applicationContext)
         requestNotificationPermissionIfNeeded()
         combinedModuleJs = buildCombinedUserscriptBundle()
 
@@ -117,10 +120,22 @@ class MainActivity : AppCompatActivity() {
         setupStealthWebView()
         setupSmartBackNavigation()
 
-        if (savedInstanceState == null) {
+        val auctionId = intent?.getStringExtra(SnipeForegroundService.EXTRA_AUCTION_ID)
+        if (!auctionId.isNullOrBlank()) {
+            webView.loadUrl("https://cards.vizlati.com/auction/$auctionId")
+        } else if (savedInstanceState == null) {
             webView.loadUrl(HOME_URL)
         } else {
             webView.restoreState(savedInstanceState)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val auctionId = intent.getStringExtra(SnipeForegroundService.EXTRA_AUCTION_ID)
+        if (!auctionId.isNullOrBlank() && ::webView.isInitialized) {
+            webView.loadUrl("https://cards.vizlati.com/auction/$auctionId")
         }
     }
 
@@ -381,14 +396,14 @@ class MainActivity : AppCompatActivity() {
                     }
                     val now = System.currentTimeMillis()
                     if (now - lastBackPressTs < 2000L) {
-                        if (webView.keepAwakeInBackground) {
+                        if (webView.keepAwakeInBackground || SnipeForegroundService.isMonitorEnabled(applicationContext)) {
                             moveTaskToBack(true)
                         } else {
                             finish()
                         }
                     } else {
                         lastBackPressTs = now
-                        val hint = if (webView.keepAwakeInBackground) {
+                        val hint = if (webView.keepAwakeInBackground || SnipeForegroundService.isMonitorEnabled(applicationContext)) {
                             "⚡ 搶標監控中！再滑一次退回背景常駐（不斷線）"
                         } else {
                             "再按一次返回鍵退出戰情室"
@@ -446,6 +461,48 @@ class MainActivity : AppCompatActivity() {
         fun syncWatchlistJson(jsonStr: String?) {
             if (!jsonStr.isNullOrBlank()) {
                 SnipeForegroundService.saveWatchlistConfig(applicationContext, jsonStr)
+            }
+        }
+
+        @Keep
+        @JavascriptInterface
+        fun syncBackgroundMonitorJson(jsonStr: String?) {
+            if (!jsonStr.isNullOrBlank()) {
+                SnipeForegroundService.saveWatchlistConfig(applicationContext, jsonStr)
+            }
+        }
+
+        @Keep
+        @JavascriptInterface
+        fun isIgnoringBatteryOptimizations(): Boolean {
+            return try {
+                val pm = getSystemService(POWER_SERVICE) as PowerManager
+                pm.isIgnoringBatteryOptimizations(packageName)
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @Keep
+        @JavascriptInterface
+        fun openBatteryOptimizationSettings() {
+            runOnUiThread {
+                try {
+                    val pm = getSystemService(POWER_SERVICE) as PowerManager
+                    if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+                        val intent = Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName")
+                        )
+                        startActivity(intent)
+                    } else {
+                        Toast.makeText(this@MainActivity, "已允許背景監控不受電池最佳化限制", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (_: Exception) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    } catch (_: Exception) {}
+                }
             }
         }
 
