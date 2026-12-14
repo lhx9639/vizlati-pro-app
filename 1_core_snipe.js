@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.6.4 Step 4 Premium（頂級會員戰情室＋背景通知＋0.2 秒尾刀）
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.6-step6.1
+// @version      6.6.7-step7-vvvip
 // @description  Step 1 穩定骨架上恢復 v6.3 核心：登入跳轉 watchdog、完整 VP_CORE 橋接、openBidModal、主控台直出、背景監控、0.2 秒尾刀與原生通知
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
@@ -18,8 +18,8 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    var VERSION = '6.6.6-step6.1';
-    var BUILD = '2026-12-15-step6.1-rewards';
+    var VERSION = '6.6.7-step7-vvvip';
+    var BUILD = '2026-12-15-step7-vvvip';
     var existingState = window.__VP_CORE_STATE__;
     if (existingState && existingState.version === VERSION && typeof existingState.ensureMounted === 'function') {
       existingState.injectionCount = (existingState.injectionCount || 1) + 1;
@@ -673,6 +673,8 @@
       '.vp-panel{background:radial-gradient(120% 70% at 50% 0%,rgba(245,158,11,.12),transparent 52%),linear-gradient(180deg,rgba(13,20,38,.97),rgba(7,11,22,.98))!important}' +
       '.vp-body{overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}' +
       '.vp-modal{max-height:82dvh}' +
+      '.vp-vvvip{background:radial-gradient(120% 140% at 0% 0%,rgba(245,158,11,.42),transparent 50%),linear-gradient(145deg,#2a1d05,#0a1122 58%,#111827);border:1px solid rgba(253,224,71,.72);border-radius:20px;padding:16px;box-shadow:0 20px 48px rgba(0,0,0,.48)}' +
+      '.vp-vvvip-title{font-size:19px;font-weight:950;color:#fef3c7;letter-spacing:.4px}.vp-vvvip-sub{font-size:11.5px;color:#d6c48a;line-height:1.55;margin-top:4px}' +
       '.vp-live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 0 0 rgba(52,211,153,.55);margin-right:6px;animation:vpPulse 1.8s infinite}' +
       '@keyframes vpPulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.45)}70%{box-shadow:0 0 0 8px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}';
     if (!styleEl.parentNode) d.head.appendChild(styleEl);
@@ -1408,10 +1410,42 @@
       };
     }
 
+    function runDailyRoutine() {
+      showToast('👑 VVVIP 每日管家執行中…', '#b45309');
+      return directDailyCheckin()
+        .catch(function() { return null; })
+        .then(function() { return autoShareWin(true); })
+        .then(function() {
+          showToast('👑 每日管家完成：簽到與分享已處理', '#059669');
+        });
+    }
+
     function renderCfgTab(sec) {
       sec.innerHTML = '';
       var wrap = d.createElement('div');
       wrap.style.cssText = 'background:transparent;padding:0;display:flex;flex-direction:column;gap:10px;';
+
+      var vvvipCard = d.createElement('div');
+      vvvipCard.className = 'vp-vvvip';
+      var topRival = Object.keys(intelDB.bidders || {}).map(function(k) { return intelDB.bidders[k]; })
+        .filter(function(b) { return b && (b.snipes || 0) > 0; })
+        .sort(function(a, b) { return (b.snipes || 0) - (a.snipes || 0); })[0];
+      var healthScore = Math.max(0, 100 - state.errors.length * 12);
+      vvvipCard.innerHTML =
+        '<div class="vp-vvvip-title">👑 VVVIP 指揮中心</div>' +
+        '<div class="vp-vvvip-sub">競標、情報、反尾刀、每日獎勵與背景守護一站整合。所有操作維持正常帳號權限與平台配額，不使用刪文重發、管理員繞過或異常刷獎。</div>' +
+        '<div class="vp-premium-grid">' +
+          '<div class="vp-premium-kpi"><span>系統健康</span><b>' + healthScore + ' / 100</b></div>' +
+          '<div class="vp-premium-kpi"><span>最高風險對手</span><b>' + (topRival ? topRival.name : '尚無資料') + '</b></div>' +
+          '<div class="vp-premium-kpi"><span>反尾刀</span><b>' + (cfg.antiSniper ? '● 守護中' : '○ 已關閉') + '</b></div>' +
+          '<div class="vp-premium-kpi"><span>每日管家</span><b>簽到＋分享</b></div>' +
+        '</div>';
+      var bDailyRoutine = d.createElement('button');
+      bDailyRoutine.className = 'vp-btn vp-btn-gold';
+      bDailyRoutine.style.cssText = 'padding:13px;font-size:13px;width:100%;margin-top:10px;';
+      bDailyRoutine.textContent = '👑 一鍵每日管家：簽到＋自動分享';
+      bDailyRoutine.onclick = function() { runDailyRoutine(); };
+      vvvipCard.appendChild(bDailyRoutine);
 
       var premiumCard = d.createElement('div');
       premiumCard.className = 'vp-premium-card';
@@ -1709,7 +1743,7 @@
         notifyNative('🔔 PRO Premium 測試通知', '背景通知通道正常，鎖屏提醒已啟用。', true);
         showToast('🔔 已發送測試通知');
       };
-      wrap.append(premiumCard, antiCard, bAntiSniper, bDailyCheckin, bAutoShare, bSkipShopeeToggle, bAutoShareToggle, bBgMonitor, bNewListing, bPremiumTestNotify, keywordBox, bBattery, bBackup, basicDiv, bSave, guardBox, bHuman, bQuiet, bSkipSign, bSkipWon, bReloadAll, bTestBg);
+      wrap.append(vvvipCard, premiumCard, antiCard, bAntiSniper, bDailyCheckin, bAutoShare, bSkipShopeeToggle, bAutoShareToggle, bBgMonitor, bNewListing, bPremiumTestNotify, keywordBox, bBattery, bBackup, basicDiv, bSave, guardBox, bHuman, bQuiet, bSkipSign, bSkipWon, bReloadAll, bTestBg);
       wrap.appendChild(bTestVibeNow);
       wrap.appendChild(bTestVibeBg);
 
@@ -3079,7 +3113,7 @@
         var it = intelDB.items[k];
         return it && it.ended && cleanWho(it.who);
       }).length;
-      var barTxt = urgentAlert || ('⚡ PRO v6.6.6 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
+      var barTxt = urgentAlert || ('👑 VVVIP v6.6.7 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
       if (barLeft.textContent !== barTxt) barLeft.textContent = barTxt;
 
       syncNativeWatchlist();
@@ -3167,7 +3201,7 @@
 
     window.VP_SHOW = function() { setMini(!isMini); };
 
-    barLeft.textContent = '⚡ PRO v6.6.6 啟動中...';
+    barLeft.textContent = '👑 VVVIP v6.6.7 啟動中...';
     vpRunModule('sync-workers-init', syncWorkers);
     vpRunModule('sleeper-poll-init', function() { pollActiveApiForSleepers(true); });
     switchTab('watch');
