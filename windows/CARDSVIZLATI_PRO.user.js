@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CARDSVIZLATI PRO VVVIP
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.7
+// @version      6.6.8
 // @description  CARDSVIZLATI PRO 戰情室 Windows 版
 // @match        https://cards.vizlati.com/*
 // @grant        none
@@ -6820,7 +6820,7 @@
           changed = true;
         } else if (/spin\.getChances/i.test(pn)) {
           var ipRem = Math.min(Number(pay.ipDailyRemaining ?? 99), Number(pay.ipHourlyRemaining ?? 99));
-          st.spinRem = Math.max(0, Math.min(Number(pay.remainingChances || 0), ipRem));
+          st.spinRem = Math.max(0, Number(pay.remainingChances || 0)); st.spinIpRem = ipRem;
           changed = true;
         }
       });
@@ -6922,7 +6922,7 @@
           }
           if (sPay && !sPay.__err) {
             var ipRem = Math.min(Number(sPay.ipDailyRemaining ?? 99), Number(sPay.ipHourlyRemaining ?? 99));
-            st.spinRem = Math.max(0, Math.min(Number(sPay.remainingChances || 0), ipRem));
+            st.spinRem = Math.max(0, Number(sPay.remainingChances || 0)); st.spinIpRem = ipRem;
           }
           if (isManual) showToast('✅ 已刷新！免費抽 ' + Math.max(0, st.freeRem) + ' 次 ｜ 轉盤 ' + st.spinRem + ' 次');
         })
