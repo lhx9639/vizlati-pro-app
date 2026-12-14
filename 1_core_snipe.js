@@ -1416,7 +1416,7 @@
       var premiumCard = d.createElement('div');
       premiumCard.className = 'vp-premium-card';
       var watchCount = Object.keys(wl).filter(function(k) { return wl[k] && !wl[k].snap && !wl[k].isBgTest; }).length;
-      var intelCount = intelDB && intelDB.items ? Object.keys(intelDB.items).filter(function(k) { return intelDB.items[k] && intelDB.items[k].ended && intelDB.items[k].p > 0; }).length : 0;
+      var intelCount = intelDB && intelDB.items ? Object.keys(intelDB.items).filter(function(k) { return intelDB.items[k] && intelDB.items[k].ended && cleanWho(intelDB.items[k].who); }).length : 0;
       var notificationOk = true;
       try {
         if (window.VP_NATIVE && typeof window.VP_NATIVE.hasNotificationPermission === 'function') {
