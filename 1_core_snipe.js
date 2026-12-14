@@ -1563,6 +1563,8 @@
           '<div class="vp-premium-kpi"><span>自動簽到</span><b>未簽到自動領取</b></div>' +
           '<div class="vp-premium-kpi"><span>行情校驗</span><b>平台＋鞋店分開</b></div>' +
           '<div class="vp-premium-kpi"><span>反尾刀雷達</span><b>對手風險分析</b></div>' +
+          '<div class="vp-premium-kpi"><span>防封號守護</span><b>限流＋熔斷冷卻</b></div>' +
+          '<div class="vp-premium-kpi"><span>資料安全</span><b>備份＋跨平台隔離</b></div>' +
           '<div class="vp-premium-kpi"><span>最高風險對手</span><b>' + (topRival ? topRival.name : '尚無資料') + '</b></div>' +
           '<div class="vp-premium-kpi"><span>反尾刀</span><b>' + (cfg.antiSniper ? '● 守護中' : '○ 已關閉') + '</b></div>' +
            '<div class="vp-premium-kpi"><span>每日管家</span><b>簽到＋得標分享</b></div>' +
