@@ -757,6 +757,7 @@
     setTimeout(function() { syncCountsFast(false); }, 450);
 
     // 降頻至 900ms 省電檢查（僅在首頁檢查卡池按鈕，徹底消除舊版 120ms 全頁掉幀問題）
+    document.addEventListener('visibilitychange', function() { if (!document.hidden) setTimeout(function() { syncCountsFast(false); }, 800); });
     setInterval(function() {
       var sWin = getStageWin();
       if (sWin) hookTargetWin(sWin);
