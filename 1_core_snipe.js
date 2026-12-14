@@ -461,6 +461,7 @@
       return {
         count: soldList.length, unsoldCount: unsoldList.length,
         avg: Math.round(sum / soldList.length), totalAvg: Math.round(totalSum / soldList.length),
+        median: (function() { var arr = soldList.map(function(x) { return x.unitP; }).sort(function(a, b) { return a - b; }); return arr.length ? arr[Math.floor(arr.length / 2)] : 0; })(),
         min: minP, max: maxP, list: displayList,
         queryQuantity: parseQuantity(rawQuery), verify: verifyPriceIdentity(rawQuery, '')
       };

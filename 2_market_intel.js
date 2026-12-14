@@ -1090,8 +1090,17 @@
               '<div>真實成交樣本<div class="vp-mval" style="color:#4ade80;">' + st.count + ' 筆</div></div>' +
               '<div>鞋店單盒均價<div class="vp-mval">NT$' + C.fmtNum(st.avg) + '</div></div>' +
               '<div>單盒最低 ~ 最高<div class="vp-mval" style="font-size:11px;color:#38bdf8;">$' + C.fmtNum(st.min) + ' ~ $' + C.fmtNum(st.max) + '</div></div>';
+            var genericQuery = !intelKw || /^(PSA\s*10|PSA10|全部)$/i.test(intelKw.trim());
+            if (genericQuery) {
+              var labels = statBar.querySelectorAll('div');
+              // PSA10 每張卡價值不同，平均無意義：改顯示中位數與分布。
+              statBar.innerHTML =
+                '<div>真實成交樣本<div class="vp-mval" style="color:#4ade80;">' + st.count + ' 筆</div></div>' +
+                '<div>中位成交價<div class="vp-mval">NT$' + C.fmtNum(st.median || st.avg) + '</div></div>' +
+                '<div>成交最低 ~ 最高<div class="vp-mval" style="font-size:11px;color:#38bdf8;">$' + C.fmtNum(st.min) + ' ~ $' + C.fmtNum(st.max) + '</div></div>';
+            }
             resWrap.appendChild(statBar);
-            if (intelKw && C.fetchSnkrdunkAvg) {
+            if (intelKw && !/^(PSA\s*10|PSA10|全部)$/i.test(intelKw.trim()) && C.fetchSnkrdunkAvg) {
               var snkrBox = d.createElement('div');
               snkrBox.style.cssText = 'background:#111827;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin-bottom:8px;font-size:11.5px;color:#fde68a;';
               snkrBox.textContent = '👟 正在讀取 SNKRDUNK 鞋店成交/掛牌均價…';
