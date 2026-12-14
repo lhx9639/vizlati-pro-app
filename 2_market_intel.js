@@ -1085,11 +1085,13 @@
             var st = C.calcPriceStats(intelKw, false, showUnsoldIntel);
             unsoldChip.textContent = (showUnsoldIntel ? '✓ 含流標(' : '⚪ 顯示流標(') + st.unsoldCount + ')';
 
+            var isBoxQuery = /盒/.test(intelKw || '') || (/30週年/.test(intelKw || '') && !/PSA|皮卡丘|噴火龍|耿鬼|暴鯉龍|卡/.test(intelKw || ''));
+            var unitLabel = isBoxQuery ? '盒' : '張';
             var statBar = d.createElement('div'); statBar.className = 'vp-statbar';
             statBar.innerHTML =
               '<div>平台平均成交價<div class="vp-mval" style="color:#4ade80;">NT$' + C.fmtNum(st.avg) + '</div></div>' +
               '<div>鞋店平均成交價<div class="vp-mval" id="vp-snkr-avg">讀取中…</div></div>' +
-              '<div>平台單盒最低 ~ 最高<div class="vp-mval" style="font-size:11px;color:#38bdf8;">$' + C.fmtNum(st.min) + ' ~ $' + C.fmtNum(st.max) + '</div></div>';
+              '<div>平台單' + unitLabel + '最低 ~ 最高<div class="vp-mval" style="font-size:11px;color:#38bdf8;">$' + C.fmtNum(st.min) + ' ~ $' + C.fmtNum(st.max) + '</div></div>';
             var genericQuery = !intelKw || /^(PSA\s*10|PSA10|全部)$/i.test(intelKw.trim());
             if (genericQuery) {
               var labels = statBar.querySelectorAll('div');
@@ -1116,7 +1118,7 @@
             }
             var verifyBox = d.createElement('div');
             verifyBox.style.cssText = 'background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px;margin-bottom:8px;font-size:11px;color:#cbd5e1;line-height:1.55;';
-            verifyBox.innerHTML = '🔎 價格校驗：查詢數量 <b style="color:#fbbf24;">' + (st.queryQuantity || 1) + ' 盒/件</b>，已用單盒價計算，避免 3 盒誤認 1 盒。合理區間 P25～P75：NT$' + C.fmtNum(st.p25 || st.min) + '～NT$' + C.fmtNum(st.p75 || st.max) + (st.count < 3 ? ' · 樣本偏少，僅供參考' : '') + '。請先核對圖片卡名與數量，再看外部成交價。';
+            verifyBox.innerHTML = '🔎 價格校驗：查詢數量 <b style="color:#fbbf24;">' + (st.queryQuantity || 1) + ' ' + unitLabel + '</b>，已用單' + unitLabel + '價計算，避免 3 ' + unitLabel + '誤認 1 ' + unitLabel + '。合理區間 P25～P75：NT$' + C.fmtNum(st.p25 || st.min) + '～NT$' + C.fmtNum(st.p75 || st.max) + (st.count < 3 ? ' · 樣本偏少，僅供參考' : '') + '。請先核對圖片卡名與數量，再看外部成交價。';
             var linkRow = d.createElement('div');
             linkRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;';
             [['WL 圖鑑', st.verify.links.wl], ['SNKRDUNK', st.verify.links.snkrdunk], ['Collectr', st.verify.links.collectr]].forEach(function(pair) {
