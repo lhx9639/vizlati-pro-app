@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CARDSVIZLATI PRO VVVIP
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.14
+// @version      6.6.15
 // @description  CARDSVIZLATI PRO 戰情室 Windows 版
 // @match        https://cards.vizlati.com/*
 // @grant        none
@@ -7212,6 +7212,13 @@
       renderAllUI();
 
       await syncCountsFast(false);
+      if (st.spinRem > 0 && st.spinIpRem === 0) {
+        st.running = false;
+        st.statusTxt = '⏳ 本小時轉盤已達上限，剩餘 ' + st.spinRem + ' 次保留到下一小時';
+        renderAllUI();
+        showToast('⏳ 本小時已達上限，剩餘 ' + st.spinRem + ' 次保留', '#d97706');
+        return;
+      }
       if (st.spinRem <= 0) {
         st.running = false;
         st.statusTxt = '⚠️ 目前沒有可用的免費轉盤次數';
@@ -7245,7 +7252,7 @@
               sTpl = { url: url, body: body };
               continue;
             }
-            st.statusTxt = '🛑 轉盤停火：' + err;
+            st.statusTxt = /Hourly limit/i.test(err) ? '⏳ 本小時轉盤已達上限，剩餘次數保留' : '🛑 轉盤停火：' + err;
             break;
           }
           done++;
@@ -7258,8 +7265,10 @@
         }
         syncCountsFast(false);
         notifyCouponModuleSync();
-        st.statusTxt = '✅ 已秒速轉完 ' + done + ' 次免費轉盤！';
-        showToast('✅ 免費轉盤 ' + done + ' 次已秒轉完畢！');
+        if (done > 0) {
+          st.statusTxt = '✅ 已秒速轉完 ' + done + ' 次免費轉盤！';
+          showToast('✅ 免費轉盤 ' + done + ' 次已秒轉完畢！');
+        }
       } catch (e) {
         st.statusTxt = '⚠️ 轉盤連線異常';
       } finally {
