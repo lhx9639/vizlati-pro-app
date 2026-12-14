@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CARDSVIZLATI PRO VVVIP
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.18
+// @version      6.6.19
 // @description  CARDSVIZLATI PRO 戰情室 Windows 版
 // @match        https://cards.vizlati.com/*
 // @grant        none
@@ -3343,10 +3343,7 @@
 
     function directDailyCheckin() {
       var today = new Date().toISOString().slice(0, 10);
-      if (ls.getItem('vp_checkin_done_date') === today) {
-        showToast('📅 今日已簽到，不重複領取', '#2563eb');
-        return Promise.resolve(null);
-      }
+      // 不用全域日期鎖，換帳號仍可簽到；是否重複由平台伺服器判定。
       var attempt = function(n) {
         return trpcCall('gacha.checkin', undefined, true).catch(function(e) {
           if (n < 2) return new Promise(function(res) { setTimeout(res, 1000); }).then(function() { return attempt(n + 1); });
@@ -3354,7 +3351,7 @@
         });
       };
       return attempt(0).then(function(res) {
-        try { ls.setItem('vp_checkin_done_date', today); } catch (e) {}
+        try { ls.setItem('vp_checkin_done_date', today + ':' + (cfg.u || 'current')); } catch (e) {}
         var msg = (res && res.message) || '簽到成功！已獲得免費抽獎機會';
         showToast('📅 ' + msg, res && res.success === false ? '#d97706' : '#059669');
         return res;
