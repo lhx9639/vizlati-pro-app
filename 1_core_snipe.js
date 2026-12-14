@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.6.3 Step 3（背景新品通知＋常駐競標監控＋0.2 秒尾刀）
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.3-step3
+// @version      6.6.3-step3.2
 // @description  Step 1 穩定骨架上恢復 v6.3 核心：登入跳轉 watchdog、完整 VP_CORE 橋接、openBidModal、主控台直出、背景監控、0.2 秒尾刀與原生通知
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
@@ -18,8 +18,8 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    var VERSION = '6.6.3-step3';
-    var BUILD = '2026-12-15-step3';
+    var VERSION = '6.6.3-step3.2';
+    var BUILD = '2026-12-15-step3.2';
     var existingState = window.__VP_CORE_STATE__;
     if (existingState && existingState.version === VERSION && typeof existingState.ensureMounted === 'function') {
       existingState.injectionCount = (existingState.injectionCount || 1) + 1;
@@ -609,8 +609,7 @@
       '.vp-ifr{position:fixed!important;bottom:0;right:0;width:360px;height:640px;opacity:.001;pointer-events:none!important;z-index:-1;border:0}';
     if (!styleEl.parentNode) d.head.appendChild(styleEl);
 
-    var oldUi = d.getElementById('vp-ui-wrap');
-    if (oldUi) oldUi.remove();
+    d.querySelectorAll('#vp-ui-wrap, .vp-root').forEach(function(oldUi) { oldUi.remove(); });
 
     var root = d.createElement('div');
     root.id = 'vp-ui-wrap';
@@ -758,6 +757,19 @@
     function ensureMounted(reason, forcePaint) {
       if (!root || !styleEl) return false;
       var changed = false;
+      // SPA 路由或重複注入偶爾留下舊頂列；只保留目前 root，避免雙層 PRO bar。
+      d.querySelectorAll('#vp-ui-wrap, .vp-root').forEach(function(node) {
+        if (node !== root) {
+          node.remove();
+          changed = true;
+        }
+      });
+      d.querySelectorAll('.vp-bar').forEach(function(node) {
+        if (!root.contains(node)) {
+          node.remove();
+          changed = true;
+        }
+      });
       if (!styleEl.isConnected) {
         (d.head || d.documentElement).appendChild(styleEl);
         changed = true;
@@ -1138,8 +1150,13 @@
       ta.placeholder = '在此貼上從 Firefox 匯出的備份 JSON 文字...';
 
       function applyImportText(rawTxt) {
+        var text = String(rawTxt || '').trim();
+        if (!text) {
+          showToast('⚠️ 請先選擇 .json 備份檔，或貼上備份文字', '#d97706');
+          return;
+        }
         try {
-          var parsed = JSON.parse(String(rawTxt || '').trim());
+          var parsed = JSON.parse(text);
           var store = (parsed && parsed.storage && typeof parsed.storage === 'object') ? parsed.storage : parsed;
           if (!store || typeof store !== 'object') throw new Error('格式無效');
           var restored = 0;
