@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.6.4 Step 4 Premium（頂級會員戰情室＋背景通知＋0.2 秒尾刀）
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.6-step6
+// @version      6.6.6-step6.1
 // @description  Step 1 穩定骨架上恢復 v6.3 核心：登入跳轉 watchdog、完整 VP_CORE 橋接、openBidModal、主控台直出、背景監控、0.2 秒尾刀與原生通知
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
@@ -18,8 +18,8 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    var VERSION = '6.6.6-step6';
-    var BUILD = '2026-12-15-step6-rewards';
+    var VERSION = '6.6.6-step6.1';
+    var BUILD = '2026-12-15-step6.1-rewards';
     var existingState = window.__VP_CORE_STATE__;
     if (existingState && existingState.version === VERSION && typeof existingState.ensureMounted === 'function') {
       existingState.injectionCount = (existingState.injectionCount || 1) + 1;
@@ -161,7 +161,9 @@
       bgMonitor: ls.getItem('vp_bg_monitor') !== '0',
       newListingNotify: ls.getItem('vp_new_listing_notify') !== '0',
       newListingKeywords: ls.getItem('vp_new_listing_keywords') || '',
-      antiSniper: ls.getItem('vp_anti_sniper') !== '0'
+      antiSniper: ls.getItem('vp_anti_sniper') !== '0',
+      skipShopeeCheckin: ls.getItem('vp_skip_shopee_checkin') !== '0',
+      autoShareWin: ls.getItem('vp_auto_share_win') !== '0'
     };
 
     function saveCfg() {
@@ -180,6 +182,8 @@
       ls.setItem('vp_new_listing_notify', cfg.newListingNotify ? '1' : '0');
       ls.setItem('vp_new_listing_keywords', cfg.newListingKeywords || '');
       ls.setItem('vp_anti_sniper', cfg.antiSniper ? '1' : '0');
+      ls.setItem('vp_skip_shopee_checkin', cfg.skipShopeeCheckin ? '1' : '0');
+      ls.setItem('vp_auto_share_win', cfg.autoShareWin ? '1' : '0');
     }
 
     var wl = {};
@@ -664,7 +668,7 @@
       '@media (max-width:380px){.vp-tab{font-size:10.5px;padding-left:1px;padding-right:1px}.vp-bar-left{font-size:11.5px}.vp-body{padding-left:8px;padding-right:8px}}' +
       /* Step 4.2：Gemini 頂級會員細節 */
       '.vp-root,.vp-root *{font-variant-numeric:tabular-nums}' +
-      '.vp-tabs{overflow:hidden;scrollbar-width:none;flex:0 0 auto!important;position:relative;z-index:5}.vp-tabs::-webkit-scrollbar{display:none}.vp-body{min-height:0!important;flex:1 1 auto!important}.vp-panel{top:calc(54px + env(safe-area-inset-top,0px))!important}' +
+      '.vp-tabs{overflow:hidden;scrollbar-width:none;flex:0 0 auto!important;flex-shrink:0!important;position:relative;z-index:5}.vp-tabs::-webkit-scrollbar{display:none}.vp-body{min-height:0!important;flex:1 1 auto!important}.vp-panel{top:calc(54px + env(safe-area-inset-top,0px))!important}' +
       '.vp-bar{background:linear-gradient(100deg,rgba(7,11,22,.94),rgba(24,32,54,.92) 55%,rgba(69,45,8,.92))!important;}' +
       '.vp-panel{background:radial-gradient(120% 70% at 50% 0%,rgba(245,158,11,.12),transparent 52%),linear-gradient(180deg,rgba(13,20,38,.97),rgba(7,11,22,.98))!important}' +
       '.vp-body{overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}' +
@@ -912,10 +916,12 @@
     function handleRouteChange(source) {
       var href = location.href;
       var changed = href !== state.lastRoute;
+      var pathnameChanged = false;
+      try { pathnameChanged = new URL(href).pathname !== new URL(state.lastRoute || href).pathname; } catch (e) {}
       if (changed) {
         state.lastRoute = href;
         state.routeChangeCount += 1;
-        if (!isMini) setMini(true);
+        if (pathnameChanged && !isMini) setMini(true);
       }
       scheduleEnsureMounted([0, 50, 150, 400, 1000], source || 'route');
       [80, 350, 900].forEach(function(delay) {
@@ -1074,7 +1080,7 @@
     setTimeout(function() {
       try {
         var today = new Date().toISOString().slice(0, 10);
-        if (ls.getItem('vp_auto_share_date') !== today) {
+        if (cfg.autoShareWin && ls.getItem('vp_auto_share_date') !== today) {
           ls.setItem('vp_auto_share_date', today);
           autoShareWin(false);
         }
@@ -1321,7 +1327,19 @@
     }
 
     function directDailyCheckin() {
-      return trpcCall('gacha.checkin', undefined, true).then(function(res) {
+      var today = new Date().toISOString().slice(0, 10);
+      if (ls.getItem('vp_checkin_done_date') === today) {
+        showToast('📅 今日已簽到，不重複領取', '#2563eb');
+        return Promise.resolve(null);
+      }
+      var attempt = function(n) {
+        return trpcCall('gacha.checkin', undefined, true).catch(function(e) {
+          if (n < 2) return new Promise(function(res) { setTimeout(res, 1000); }).then(function() { return attempt(n + 1); });
+          throw e;
+        });
+      };
+      return attempt(0).then(function(res) {
+        try { ls.setItem('vp_checkin_done_date', today); } catch (e) {}
         var msg = (res && res.message) || '簽到成功！已獲得免費抽獎機會';
         showToast('📅 ' + msg, res && res.success === false ? '#d97706' : '#059669');
         return res;
@@ -1377,7 +1395,7 @@
         var btn = e.target && e.target.closest ? e.target.closest('button,a') : null;
         if (!btn || btn.closest('.vp-root')) return;
         var txt = (btn.textContent || '').trim();
-        if (/每日簽到|^簽到$/.test(txt) && txt.indexOf('已簽到') === -1) {
+        if (cfg.skipShopeeCheckin && /每日簽到|^簽到$/.test(txt) && txt.indexOf('已簽到') === -1) {
           blockShopeeUntil = Date.now() + 4000;
         }
       }, true);
@@ -1672,6 +1690,17 @@
       bAutoShare.textContent = '📝 自動分享獲獎心得（領 2 次轉盤）';
       bAutoShare.onclick = function() { autoShareWin(true); };
 
+      var bSkipShopeeToggle = d.createElement('button');
+      bSkipShopeeToggle.className = 'vp-btn ' + (cfg.skipShopeeCheckin ? 'vp-btn-green' : 'vp-btn-slate');
+      bSkipShopeeToggle.style.padding = '11px';
+      bSkipShopeeToggle.textContent = cfg.skipShopeeCheckin ? '🛍️ 簽到略過蝦皮跳轉：開啟中' : '🛍️ 簽到略過蝦皮跳轉：已關閉';
+      bSkipShopeeToggle.onclick = function() { cfg.skipShopeeCheckin = !cfg.skipShopeeCheckin; saveCfg(); renderCfgTab(sec); };
+      var bAutoShareToggle = d.createElement('button');
+      bAutoShareToggle.className = 'vp-btn ' + (cfg.autoShareWin ? 'vp-btn-green' : 'vp-btn-slate');
+      bAutoShareToggle.style.padding = '11px';
+      bAutoShareToggle.textContent = cfg.autoShareWin ? '📝 每日自動分享心得：開啟中' : '📝 每日自動分享心得：已關閉';
+      bAutoShareToggle.onclick = function() { cfg.autoShareWin = !cfg.autoShareWin; saveCfg(); renderCfgTab(sec); };
+
       var bPremiumTestNotify = d.createElement('button');
       bPremiumTestNotify.className = 'vp-btn vp-btn-gold';
       bPremiumTestNotify.style.padding = '11px';
@@ -1680,7 +1709,7 @@
         notifyNative('🔔 PRO Premium 測試通知', '背景通知通道正常，鎖屏提醒已啟用。', true);
         showToast('🔔 已發送測試通知');
       };
-      wrap.append(premiumCard, antiCard, bAntiSniper, bDailyCheckin, bAutoShare, bBgMonitor, bNewListing, bPremiumTestNotify, keywordBox, bBattery, bBackup, basicDiv, bSave, guardBox, bHuman, bQuiet, bSkipSign, bSkipWon, bReloadAll, bTestBg);
+      wrap.append(premiumCard, antiCard, bAntiSniper, bDailyCheckin, bAutoShare, bSkipShopeeToggle, bAutoShareToggle, bBgMonitor, bNewListing, bPremiumTestNotify, keywordBox, bBattery, bBackup, basicDiv, bSave, guardBox, bHuman, bQuiet, bSkipSign, bSkipWon, bReloadAll, bTestBg);
       wrap.appendChild(bTestVibeNow);
       wrap.appendChild(bTestVibeBg);
 
