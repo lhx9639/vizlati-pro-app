@@ -1116,7 +1116,7 @@
             }
             var verifyBox = d.createElement('div');
             verifyBox.style.cssText = 'background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px;margin-bottom:8px;font-size:11px;color:#cbd5e1;line-height:1.55;';
-            verifyBox.innerHTML = '🔎 價格校驗：查詢數量 <b style="color:#fbbf24;">' + (st.queryQuantity || 1) + ' 盒/件</b>，已用單盒價計算，避免 3 盒誤認 1 盒。請先核對圖片卡名與數量，再看外部成交價。';
+            verifyBox.innerHTML = '🔎 價格校驗：查詢數量 <b style="color:#fbbf24;">' + (st.queryQuantity || 1) + ' 盒/件</b>，已用單盒價計算，避免 3 盒誤認 1 盒。合理區間 P25～P75：NT$' + C.fmtNum(st.p25 || st.min) + '～NT$' + C.fmtNum(st.p75 || st.max) + (st.count < 3 ? ' · 樣本偏少，僅供參考' : '') + '。請先核對圖片卡名與數量，再看外部成交價。';
             var linkRow = d.createElement('div');
             linkRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;';
             [['WL 圖鑑', st.verify.links.wl], ['SNKRDUNK', st.verify.links.snkrdunk], ['Collectr', st.verify.links.collectr]].forEach(function(pair) {
@@ -1138,7 +1138,7 @@
               return;
             }
 
-            st.list.slice(0, 80).forEach(function(it) {
+            st.list.slice(0, 50).forEach(function(it) {
               var mIt = C.marketMap[it.id] || {};
               var bestImg = mIt.domImg || it.img || mIt.img || '';
               var soldWho = C.cleanWho(it.who);
@@ -1175,7 +1175,7 @@
             });
           }
 
-          sInp.oninput = function() { intelKw = sInp.value; updatePriceView(); };
+          var priceDebounce = 0; sInp.oninput = function() { intelKw = sInp.value; clearTimeout(priceDebounce); priceDebounce = setTimeout(updatePriceView, 250); };
           intelContentBox.append(sInp, qTags, resWrap);
           updatePriceView();
         } else if (intelSub === 'feed') {

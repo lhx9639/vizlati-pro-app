@@ -351,7 +351,7 @@
     }
 
     function parseQuantity(title) {
-      var t = String(title || '');
+      var t = String(title || '').replace(/PSA\s*\d+|CGC\s*[\d.]+|BGS\s*[\d.]+|\d+\s*週年|\d+th|第\d+彈/gi, ' ');
       var cn = { '一': 1, '二': 2, '兩': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10 };
       var m = t.match(/(\d+)\s*(盒|箱|組|入|包)/) || t.match(/一組\s*(\d+)\s*卡/) || t.match(/(\d+)\s*卡\s*(一組|套組)/);
       if (m) return Math.max(1, parseInt(m[1], 10) || 1);
@@ -462,6 +462,8 @@
         count: soldList.length, unsoldCount: unsoldList.length,
         avg: Math.round(sum / soldList.length), totalAvg: Math.round(totalSum / soldList.length),
         median: (function() { var arr = soldList.map(function(x) { return x.unitP; }).sort(function(a, b) { return a - b; }); return arr.length ? arr[Math.floor(arr.length / 2)] : 0; })(),
+        p25: (function() { var arr = soldList.map(function(x) { return x.unitP; }).sort(function(a, b) { return a - b; }); return arr.length ? arr[Math.floor(arr.length * 0.25)] : 0; })(),
+        p75: (function() { var arr = soldList.map(function(x) { return x.unitP; }).sort(function(a, b) { return a - b; }); return arr.length ? arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.75))] : 0; })(),
         min: minP, max: maxP, list: displayList,
         queryQuantity: parseQuantity(rawQuery), verify: verifyPriceIdentity(rawQuery, '')
       };
@@ -1469,12 +1471,16 @@
       };
     }
 
+    var dailyRoutineBusy = false;
     function runDailyRoutine() {
+      if (dailyRoutineBusy) return Promise.resolve(null);
+      dailyRoutineBusy = true;
       showToast('👑 VVVIP 每日管家執行中…', '#b45309');
       return directDailyCheckin()
         .catch(function() { return null; })
         .then(function() { return autoShareWin(true); })
         .then(function() {
+          dailyRoutineBusy = false;
           showToast('👑 每日管家完成：簽到已處理，分享依得標配額檢查', '#059669');
         });
     }
