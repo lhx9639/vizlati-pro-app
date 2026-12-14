@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.6.4 Step 4 Premium（頂級會員戰情室＋背景通知＋0.2 秒尾刀）
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.4-step4.1
+// @version      6.6.4-step4.2
 // @description  Step 1 穩定骨架上恢復 v6.3 核心：登入跳轉 watchdog、完整 VP_CORE 橋接、openBidModal、主控台直出、背景監控、0.2 秒尾刀與原生通知
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
@@ -18,8 +18,8 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    var VERSION = '6.6.4-step4.1';
-    var BUILD = '2026-12-15-step4.1-premium';
+    var VERSION = '6.6.4-step4.2';
+    var BUILD = '2026-12-15-step4.2-premium';
     var existingState = window.__VP_CORE_STATE__;
     if (existingState && existingState.version === VERSION && typeof existingState.ensureMounted === 'function') {
       existingState.injectionCount = (existingState.injectionCount || 1) + 1;
@@ -637,7 +637,16 @@
       '.vp-premium-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.vp-premium-kpi{background:rgba(5,10,22,.58);border:1px solid rgba(148,163,184,.16);border-radius:12px;padding:9px 10px}' +
       '.vp-premium-kpi b{display:block;font-size:14px;color:#fde68a;margin-top:2px}.vp-premium-kpi span{font-size:10.5px;color:#94a3b8;font-weight:700}' +
       '#vp-fd-root{bottom:calc(84px + env(safe-area-inset-bottom,0px))!important;filter:drop-shadow(0 12px 24px rgba(0,0,0,.42))}' +
-      '@media (max-width:380px){.vp-tab{font-size:10.5px;padding-left:1px;padding-right:1px}.vp-bar-left{font-size:11.5px}.vp-body{padding-left:8px;padding-right:8px}}';
+      '@media (max-width:380px){.vp-tab{font-size:10.5px;padding-left:1px;padding-right:1px}.vp-bar-left{font-size:11.5px}.vp-body{padding-left:8px;padding-right:8px}}' +
+      /* Step 4.2：Gemini 頂級會員細節 */
+      '.vp-root,.vp-root *{font-variant-numeric:tabular-nums}' +
+      '.vp-tabs{overflow-x:auto;scrollbar-width:none}.vp-tabs::-webkit-scrollbar{display:none}' +
+      '.vp-bar{background:linear-gradient(100deg,rgba(7,11,22,.94),rgba(24,32,54,.92) 55%,rgba(69,45,8,.92))!important;backdrop-filter:blur(12px) saturate(1.18);-webkit-backdrop-filter:blur(12px) saturate(1.18)}' +
+      '.vp-panel{background:radial-gradient(120% 70% at 50% 0%,rgba(245,158,11,.12),transparent 52%),linear-gradient(180deg,rgba(13,20,38,.97),rgba(7,11,22,.98))!important}' +
+      '.vp-body{overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}' +
+      '.vp-modal{max-height:82dvh}' +
+      '.vp-live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 0 0 rgba(52,211,153,.55);margin-right:6px;animation:vpPulse 1.8s infinite}' +
+      '@keyframes vpPulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.45)}70%{box-shadow:0 0 0 8px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}';
     if (!styleEl.parentNode) d.head.appendChild(styleEl);
 
     d.querySelectorAll('#vp-ui-wrap, .vp-root').forEach(function(oldUi) { oldUi.remove(); });
@@ -782,8 +791,27 @@
       barToggleBtn.textContent = isMini ? '展開 ▾' : '收合 ▴';
       if (!isMini) switchTab(activeTab);
     }
+    function vpHaptic() {
+      try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) {}
+    }
+    root.addEventListener('click', function(e) {
+      if (e.target && e.target.closest && e.target.closest('.vp-tab,.vp-btn')) vpHaptic();
+    }, true);
     barToggleBtn.onclick = function() { setMini(!isMini); };
     barLeft.onclick = function() { setMini(!isMini); };
+    if (window.visualViewport) {
+      var syncViewportHeight = function() {
+        var h = window.visualViewport.height || window.innerHeight;
+        panel.style.maxHeight = Math.max(320, h - 118) + 'px';
+      };
+      window.visualViewport.addEventListener('resize', syncViewportHeight);
+      syncViewportHeight();
+    }
+    d.addEventListener('visibilitychange', function() {
+      if (d.visibilityState === 'visible' && activeTab === 'cfg' && regTabs.cfg) {
+        renderCfgTab(regTabs.cfg.secEl);
+      }
+    });
 
     function ensureMounted(reason, forcePaint) {
       if (!root || !styleEl) return false;
@@ -1236,6 +1264,20 @@
       premiumCard.className = 'vp-premium-card';
       var watchCount = Object.keys(wl).filter(function(k) { return wl[k] && !wl[k].snap && !wl[k].isBgTest; }).length;
       var intelCount = intelDB && intelDB.items ? Object.keys(intelDB.items).length : 0;
+      var notificationOk = true;
+      try {
+        if (window.VP_NATIVE && typeof window.VP_NATIVE.hasNotificationPermission === 'function') {
+          notificationOk = Boolean(window.VP_NATIVE.hasNotificationPermission());
+        }
+      } catch (e) {}
+      var monitorStatus = { running: cfg.bgMonitor, lastCheckMs: 0, activeCount: 0, error: '' };
+      try {
+        if (window.VP_NATIVE && typeof window.VP_NATIVE.getBackgroundMonitorStatusJson === 'function') {
+          monitorStatus = JSON.parse(window.VP_NATIVE.getBackgroundMonitorStatusJson() || '{}');
+        }
+      } catch (e) {}
+      var syncAgeSec = monitorStatus.lastCheckMs ? Math.max(0, Math.round((Date.now() - monitorStatus.lastCheckMs) / 1000)) : null;
+      var syncText = syncAgeSec === null ? '等待首次同步' : (syncAgeSec <= 3 ? '剛剛同步' : syncAgeSec + ' 秒前同步');
       var batteryState = '待確認';
       try {
         if (window.VP_NATIVE && typeof window.VP_NATIVE.isIgnoringBatteryOptimizations === 'function') {
@@ -1244,21 +1286,30 @@
       } catch (e) {}
       premiumCard.innerHTML =
         '<div class="vp-premium-title">👑 PRO Premium 戰情室</div>' +
+        '<div class="vp-premium-sub"><span class="vp-live-dot"></span>' +
+          (monitorStatus.running ? '背景服務運行中' : '背景服務待啟動') + ' · ' + syncText +
+          (monitorStatus.error ? ' · 連線重試中' : '') +
+        '</div>' +
         '<div class="vp-premium-sub">背景新品監控、競標常駐通知、情報庫與壓秒引擎集中管理。關閉 App 後仍由原生服務守護。</div>' +
         '<div class="vp-premium-grid">' +
           '<div class="vp-premium-kpi"><span>背景監控</span><b>' + (cfg.bgMonitor ? '● 守護中' : '○ 已關閉') + '</b></div>' +
           '<div class="vp-premium-kpi"><span>新品通知</span><b>' + (cfg.newListingNotify ? '每 15 秒檢查' : '已關閉') + '</b></div>' +
           '<div class="vp-premium-kpi"><span>關注競標</span><b>' + watchCount + ' 張</b></div>' +
           '<div class="vp-premium-kpi"><span>情報實價庫</span><b>' + intelCount + ' 筆</b></div>' +
+          '<div class="vp-premium-kpi"><span>通知權限</span><b>' + (notificationOk ? '● 已允許' : '⚠ 需允許') + '</b></div>' +
           '<div class="vp-premium-kpi"><span>電池背景權限</span><b>' + batteryState + '</b></div>' +
           '<div class="vp-premium-kpi"><span>系統健康</span><b>' + (state.errors.length ? ('⚠ ' + state.errors.length + ' 個錯誤') : '● 正常') + '</b></div>' +
         '</div>' +
-        (batteryState === '需允許'
-          ? '<div style="margin-top:10px;font-size:11.5px;color:#fde68a;font-weight:800;">⚠ 點此卡片前往允許背景電池權限，確保鎖屏通知不被系統延遲</div>'
-          : '<div style="margin-top:10px;font-size:11.5px;color:#86efac;font-weight:800;">● 背景守護條件完整，鎖屏與關閉 App 後仍持續監控</div>');
-      premiumCard.style.cursor = batteryState === '需允許' ? 'pointer' : 'default';
+        (!notificationOk
+          ? '<div style="margin-top:10px;font-size:11.5px;color:#fda4af;font-weight:800;">⚠ 點此卡片前往允許通知權限，否則鎖屏提醒不會顯示</div>'
+          : (batteryState === '需允許'
+            ? '<div style="margin-top:10px;font-size:11.5px;color:#fde68a;font-weight:800;">⚠ 點此卡片前往允許背景電池權限，確保鎖屏通知不被系統延遲</div>'
+            : '<div style="margin-top:10px;font-size:11.5px;color:#86efac;font-weight:800;">● 背景守護條件完整，鎖屏與關閉 App 後仍持續監控</div>'));
+      premiumCard.style.cursor = (!notificationOk || batteryState === '需允許') ? 'pointer' : 'default';
       premiumCard.onclick = function() {
-        if (batteryState === '需允許' && window.VP_NATIVE && typeof window.VP_NATIVE.openBatteryOptimizationSettings === 'function') {
+        if (!notificationOk && window.VP_NATIVE && typeof window.VP_NATIVE.openNotificationSettings === 'function') {
+          window.VP_NATIVE.openNotificationSettings();
+        } else if (batteryState === '需允許' && window.VP_NATIVE && typeof window.VP_NATIVE.openBatteryOptimizationSettings === 'function') {
           window.VP_NATIVE.openBatteryOptimizationSettings();
         }
       };
@@ -1447,7 +1498,15 @@
         }
       };
 
-      wrap.append(premiumCard, bBgMonitor, bNewListing, keywordBox, bBattery, bBackup, basicDiv, bSave, guardBox, bHuman, bQuiet, bSkipSign, bSkipWon, bReloadAll, bTestBg);
+      var bPremiumTestNotify = d.createElement('button');
+      bPremiumTestNotify.className = 'vp-btn vp-btn-gold';
+      bPremiumTestNotify.style.padding = '11px';
+      bPremiumTestNotify.textContent = '🔔 發送測試通知（立即驗證鎖屏提醒）';
+      bPremiumTestNotify.onclick = function() {
+        notifyNative('🔔 PRO Premium 測試通知', '背景通知通道正常，鎖屏提醒已啟用。', true);
+        showToast('🔔 已發送測試通知');
+      };
+      wrap.append(premiumCard, bBgMonitor, bNewListing, bPremiumTestNotify, keywordBox, bBattery, bBackup, basicDiv, bSave, guardBox, bHuman, bQuiet, bSkipSign, bSkipWon, bReloadAll, bTestBg);
       wrap.appendChild(bTestVibeNow);
       wrap.appendChild(bTestVibeBg);
 

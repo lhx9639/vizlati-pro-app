@@ -212,6 +212,7 @@ class SnipeForegroundService : Service() {
                 val items = fetchActiveAuctions()
                 lastCheckMs = System.currentTimeMillis()
                 lastActiveCount = items.size
+                saveMonitorStatus(lastCheckMs, items.size, "")
                 lastError = ""
                 consecutiveFailures = 0
                 processItems(config, items)
@@ -230,6 +231,7 @@ class SnipeForegroundService : Service() {
             } catch (e: Exception) {
                 lastCheckMs = System.currentTimeMillis()
                 lastError = e.message ?: "連線失敗"
+                saveMonitorStatus(lastCheckMs, lastActiveCount, lastError)
                 consecutiveFailures += 1
                 nextDelayMs = when {
                     lastError.contains("401") || lastError.contains("403") -> 120_000L
@@ -467,6 +469,17 @@ class SnipeForegroundService : Service() {
         editor.apply()
     }
 
+    private fun saveMonitorStatus(checkMs: Long, activeCount: Int, error: String) {
+        try {
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putLong(KEY_LAST_CHECK_MS, checkMs)
+                .putInt(KEY_LAST_ACTIVE_COUNT, activeCount)
+                .putString(KEY_LAST_ERROR, error)
+                .putBoolean(KEY_SERVICE_RUNNING, true)
+                .apply()
+        } catch (_: Exception) {}
+    }
+
     private fun loadKnownIds(raw: String?): Set<String> {
         if (raw.isNullOrBlank()) return emptySet()
         return try {
@@ -631,6 +644,10 @@ class SnipeForegroundService : Service() {
         private const val KEY_BASELINE_DONE = "new_listing_baseline_done"
         private const val KEY_NOTIFIED_TAGS = "notified_tags"
         private const val KEY_LAST_WATCH_STATE = "last_watch_state"
+        private const val KEY_LAST_CHECK_MS = "last_check_ms"
+        private const val KEY_LAST_ACTIVE_COUNT = "last_active_count"
+        private const val KEY_LAST_ERROR = "last_error"
+        private const val KEY_SERVICE_RUNNING = "service_running"
         private const val NOTIF_ID_ONGOING = 6001
         private const val ACTION_UPDATE = "com.vizlati.pro.UPDATE"
         private const val ACTION_STOP = "com.vizlati.pro.STOP"
@@ -688,6 +705,16 @@ class SnipeForegroundService : Service() {
                     stop(context)
                 }
             } catch (_: Exception) {}
+        }
+
+        fun getMonitorStatusJson(context: Context): String {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            return JSONObject()
+                .put("running", isRunning || prefs.getBoolean(KEY_SERVICE_RUNNING, false))
+                .put("lastCheckMs", prefs.getLong(KEY_LAST_CHECK_MS, 0L))
+                .put("activeCount", prefs.getInt(KEY_LAST_ACTIVE_COUNT, 0))
+                .put("error", prefs.getString(KEY_LAST_ERROR, "") ?: "")
+                .toString()
         }
 
         fun startMonitorIfEnabled(context: Context) {

@@ -474,6 +474,42 @@ class MainActivity : AppCompatActivity() {
 
         @Keep
         @JavascriptInterface
+        fun hasNotificationPermission(): Boolean {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
+        }
+
+        @Keep
+        @JavascriptInterface
+        fun openNotificationSettings() {
+            runOnUiThread {
+                try {
+                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+
+        @Keep
+        @JavascriptInterface
+        fun getBackgroundMonitorStatusJson(): String {
+            return SnipeForegroundService.getMonitorStatusJson(applicationContext)
+        }
+
+        @Keep
+        @JavascriptInterface
         fun isIgnoringBatteryOptimizations(): Boolean {
             return try {
                 val pm = getSystemService(POWER_SERVICE) as PowerManager
