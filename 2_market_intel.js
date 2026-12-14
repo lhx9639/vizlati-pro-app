@@ -1096,7 +1096,7 @@
               // PSA10 每張卡價值不同，平均無意義：改顯示中位數與分布。
               statBar.innerHTML =
                 '<div>真實成交樣本<div class="vp-mval" style="color:#4ade80;">' + st.count + ' 筆</div></div>' +
-                '<div>中位成交價<div class="vp-mval">NT$' + C.fmtNum(st.median || st.avg) + '</div></div>' +
+                '<div>同卡分組<div class="vp-mval">見下方</div></div>' +
                 '<div>成交最低 ~ 最高<div class="vp-mval" style="font-size:11px;color:#38bdf8;">$' + C.fmtNum(st.min) + ' ~ $' + C.fmtNum(st.max) + '</div></div>';
             }
             resWrap.appendChild(statBar);
@@ -1137,6 +1137,22 @@
               resWrap.appendChild(emp);
               return;
             }
+
+            var groups = {};
+            st.list.forEach(function(it) {
+              if (!C.cleanWho(it.who)) return;
+              var key = String(it.nm || '').replace(/PSA\s*10/gi, '').replace(/\s+/g, ' ').trim();
+              if (!groups[key]) groups[key] = [];
+              groups[key].push(it.unitP || it.p);
+            });
+            Object.keys(groups).filter(function(k) { return groups[k].length >= 2; }).slice(0, 20).forEach(function(k) {
+              var arr = groups[k].slice().sort(function(a, b) { return a - b; });
+              var med = arr[Math.floor(arr.length / 2)];
+              var grow = d.createElement('div');
+              grow.style.cssText = 'background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px;margin-bottom:6px;font-size:11.5px;color:#e2e8f0;';
+              grow.innerHTML = '🃏 同卡行情：<b>' + k + '</b><br>樣本 ' + arr.length + ' 筆 · 中位 NT$' + C.fmtNum(med) + ' · NT$' + C.fmtNum(arr[0]) + '～NT$' + C.fmtNum(arr[arr.length - 1]);
+              resWrap.appendChild(grow);
+            });
 
             st.list.slice(0, 50).forEach(function(it) {
               var mIt = C.marketMap[it.id] || {};
