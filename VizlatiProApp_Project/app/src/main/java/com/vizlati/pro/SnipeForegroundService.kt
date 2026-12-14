@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.webkit.CookieManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -62,11 +63,18 @@ class SnipeForegroundService : Service() {
     @Volatile private var jsStatusText = ""
     @Volatile private var jsActiveCount = 0
     @Volatile private var jsMinSec = 999999
+    @Volatile private var consecutiveFailures = 0
 
     private val tickRunnable = object : Runnable {
         override fun run() {
             updateOngoingNotification()
-            mainHandler.postDelayed(this, 1000L)
+            val nearest = nearestWatched
+            val remSec = if (nearest != null && nearest.endMs > 0L) {
+                max(0L, (nearest.endMs - System.currentTimeMillis()) / 1000L)
+            } else {
+                999999L
+            }
+            mainHandler.postDelayed(this, if (remSec <= 120L) 1000L else 15_000L)
         }
     }
 
@@ -123,6 +131,25 @@ class SnipeForegroundService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // 使用者從最近任務滑掉 App 時，保留監控並安排 watchdog 喚醒。
+        scheduleBackgroundCheck(this)
+        if (isMonitorEnabled(this)) {
+            try {
+                startForegroundService(Intent(this, SnipeForegroundService::class.java).apply {
+                    action = ACTION_UPDATE
+                })
+            } catch (_: Exception) {}
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        // Android 15 dataSync 前景服務逾時時優雅停止，避免系統強制閃退。
+        scheduleBackgroundCheck(this)
+        stopMonitor()
+    }
 
     private fun stopMonitor() {
         isRunning = false
@@ -186,6 +213,7 @@ class SnipeForegroundService : Service() {
                 lastCheckMs = System.currentTimeMillis()
                 lastActiveCount = items.size
                 lastError = ""
+                consecutiveFailures = 0
                 processItems(config, items)
                 val nearest = nearestWatched
                 val remSec = if (nearest != null && nearest.endMs > 0L) {
@@ -202,7 +230,14 @@ class SnipeForegroundService : Service() {
             } catch (e: Exception) {
                 lastCheckMs = System.currentTimeMillis()
                 lastError = e.message ?: "連線失敗"
-                nextDelayMs = 20_000L
+                consecutiveFailures += 1
+                nextDelayMs = when {
+                    lastError.contains("401") || lastError.contains("403") -> 120_000L
+                    consecutiveFailures >= 4 -> 120_000L
+                    consecutiveFailures == 3 -> 60_000L
+                    consecutiveFailures == 2 -> 30_000L
+                    else -> 20_000L
+                }
             } finally {
                 polling = false
                 mainHandler.post { updateOngoingNotification() }
@@ -227,6 +262,10 @@ class SnipeForegroundService : Service() {
                 "User-Agent",
                 "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36"
             )
+            try {
+                val cookie = CookieManager.getInstance().getCookie("https://cards.vizlati.com")
+                if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
+            } catch (_: Exception) {}
         }
         val body = try {
             if (conn.responseCode in 200..299) {
@@ -746,7 +785,11 @@ class SnipeForegroundService : Service() {
                     flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     if (!auctionId.isNullOrBlank()) putExtra(EXTRA_AUCTION_ID, auctionId)
                 }
-                val requestCode = ++alertSeq
+                val requestCode = if (!auctionId.isNullOrBlank()) {
+                    10_000 + (auctionId.hashCode() and 0x3fffffff)
+                } else {
+                    ++alertSeq
+                }
                 val pi = PendingIntent.getActivity(
                     context,
                     requestCode,
@@ -762,6 +805,7 @@ class SnipeForegroundService : Service() {
                     .setContentText(message)
                     .setStyle(NotificationCompat.BigTextStyle().bigText(message))
                     .setAutoCancel(true)
+                    .setGroup("vp_alerts")
                     .setContentIntent(pi)
 
                 if (highPrio) {
