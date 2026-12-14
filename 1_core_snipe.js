@@ -405,7 +405,7 @@
           prices.sort(function(a, b) { return a - b; });
           var trim = prices.length >= 8 ? prices.slice(Math.floor(prices.length * 0.15), Math.ceil(prices.length * 0.85)) : prices;
           var avgJpy = Math.round(trim.reduce(function(a, b) { return a + b; }, 0) / trim.length);
-          var jpyTwd = parseFloat(ls.getItem('vp_jpy_twd') || '0.21') || 0.21;
+          var jpyTwd = parseFloat(ls.getItem('vp_jpy_twd') || '0.21'); if (!jpyTwd || jpyTwd <= 0) jpyTwd = 0.21;
           var result = { source: 'SNKRDUNK', count: trim.length, avgJpy: avgJpy, avgTwd: Math.round(avgJpy * jpyTwd), jpyTwd: jpyTwd, minJpy: trim[0], maxJpy: trim[trim.length - 1], url: url };
           snkrdunkCache[q.toLowerCase()] = { ts: Date.now(), data: result };
           return result;
@@ -424,7 +424,7 @@
           prices.sort(function(a, b) { return a - b; });
           var trim = prices.length >= 8 ? prices.slice(Math.floor(prices.length * 0.15), Math.ceil(prices.length * 0.85)) : prices;
           var avgJpy = Math.round(trim.reduce(function(a, b) { return a + b; }, 0) / trim.length);
-          var jpyTwd = parseFloat(ls.getItem('vp_jpy_twd') || '0.21') || 0.21;
+          var jpyTwd = parseFloat(ls.getItem('vp_jpy_twd') || '0.21'); if (!jpyTwd || jpyTwd <= 0) jpyTwd = 0.21;
           var result = {
             source: 'SNKRDUNK', count: trim.length, avgJpy: avgJpy,
             avgTwd: Math.round(avgJpy * jpyTwd), jpyTwd: jpyTwd,
@@ -471,7 +471,7 @@
         matched = allEnded.filter(function(x) { return (x.nm || '').toLowerCase().indexOf(keyTok) !== -1; });
       }
       if (/30週年|原盒|一盒|三盒|盒/.test(q) && !/皮卡丘|編號|一組|卡組/.test(q)) {
-        matched = matched.filter(function(x) { return !/編號\s*1\s*[-~～]\s*30|皮卡丘編號|一組/.test(x.nm || ''); });
+        matched = matched.filter(function(x) { return !/編號\s*1\s*[-~～]\s*30|皮卡丘編號|一組|單包|散包|1包|不含盒|拆盒|空盒/.test(x.nm || ''); });
       }
       matched.sort(function(a, b) { return (Number(b.id) || 0) - (Number(a.id) || 0); });
 
