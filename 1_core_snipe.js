@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.6.2 Step 2（登入不消失＋VP_CORE 橋接＋0.2 秒尾刀）
+// @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.6.2 Step 2.1（登入不消失＋VP_CORE 橋接＋0.2 秒尾刀）
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.2-step2
+// @version      6.6.2-step2.1
 // @description  Step 1 穩定骨架上恢復 v6.3 核心：登入跳轉 watchdog、完整 VP_CORE 橋接、openBidModal、主控台直出、背景監控、0.2 秒尾刀與原生通知
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
@@ -18,8 +18,8 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    var VERSION = '6.6.2-step2';
-    var BUILD = '2026-12-15-step2';
+    var VERSION = '6.6.2-step2.1';
+    var BUILD = '2026-12-15-step2.1';
     var existingState = window.__VP_CORE_STATE__;
     if (existingState && existingState.version === VERSION && typeof existingState.ensureMounted === 'function') {
       existingState.injectionCount = (existingState.injectionCount || 1) + 1;
@@ -575,7 +575,7 @@
       '.vp-root.has-error .vp-panel{top:74px!important}' +
       '.vp-bar{position:fixed!important;top:0;left:0;right:0;height:42px;z-index:2147483647!important;pointer-events:auto!important;visibility:visible!important;opacity:1!important;background:linear-gradient(90deg,#0f172a,#1e293b);color:#f8fafc;display:flex;align-items:center;justify-content:space-between;padding:0 10px;border-bottom:2px solid #f59e0b;box-shadow:0 3px 12px rgba(0,0,0,.65);font-size:12px;font-weight:700;user-select:none}' +
       '.vp-bar-left{display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;flex:1}' +
-      '.vp-panel{position:fixed!important;top:42px;left:0;right:0;bottom:auto;max-height:76vh;z-index:2147483646!important;pointer-events:auto!important;background:#0b0f19;color:#f1f5f9;display:flex;flex-direction:column;border-bottom:2px solid #f59e0b;box-shadow:0 12px 30px rgba(0,0,0,.88)}' +
+      '.vp-panel{position:fixed!important;top:42px;left:0;right:0;bottom:auto;max-height:76vh;max-height:76dvh;z-index:2147483646!important;pointer-events:auto!important;background:#0b0f19;color:#f1f5f9;display:flex;flex-direction:column;border-bottom:2px solid #f59e0b;box-shadow:0 12px 30px rgba(0,0,0,.88)}' +
       '.vp-tabs{display:flex;background:#161f33;border-bottom:1px solid #334155;padding:5px 4px 0;gap:3px}' +
       '.vp-tab{flex:1;text-align:center;padding:8px 2px;font-size:11.5px;font-weight:800;color:#94a3b8;border-bottom:3px solid transparent;cursor:pointer;border-radius:6px 6px 0 0;white-space:nowrap;user-select:none}' +
       '.vp-tab.active{color:#fbbf24;background:rgba(245,158,11,.12);border-bottom-color:#f59e0b}' +
@@ -820,7 +820,14 @@
       if (!state.observer) return;
       if (state.observedBody === d.body && state.observedHead === d.head) return;
       state.observer.disconnect();
-      try { state.observer.observe(d.documentElement, { childList: true, subtree: true }); } catch (e) {}
+      // 只看 html/head/body 直接子節點，避免 React 高頻更新時 subtree observer 洗版耗電。
+      try { state.observer.observe(d.documentElement, { childList: true, subtree: false }); } catch (e) {}
+      if (d.head) {
+        try { state.observer.observe(d.head, { childList: true, subtree: false }); } catch (e2) {}
+      }
+      if (d.body) {
+        try { state.observer.observe(d.body, { childList: true, subtree: false }); } catch (e3) {}
+      }
       state.observedBody = d.body;
       state.observedHead = d.head;
     }
@@ -846,20 +853,29 @@
         bindWatchdogTargets();
       }
 
+      window.addEventListener('vp-history-change', function(event) {
+        handleRouteChange((event && event.detail && event.detail.source) || 'history');
+      });
       if (!window.__vpHistoryPatched) {
         window.__vpHistoryPatched = true;
-        state.originalPushState = history.pushState;
-        state.originalReplaceState = history.replaceState;
+        var originalPushState = history.pushState;
+        var originalReplaceState = history.replaceState;
         history.pushState = function() {
-          var result = state.originalPushState.apply(this, arguments);
-          setTimeout(function() { handleRouteChange('pushState'); }, 0);
+          var result = originalPushState.apply(this, arguments);
+          setTimeout(function() {
+            window.dispatchEvent(new CustomEvent('vp-history-change', { detail: { source: 'pushState' } }));
+          }, 0);
           return result;
         };
+        history.pushState.__vpPatched = true;
         history.replaceState = function() {
-          var result = state.originalReplaceState.apply(this, arguments);
-          setTimeout(function() { handleRouteChange('replaceState'); }, 0);
+          var result = originalReplaceState.apply(this, arguments);
+          setTimeout(function() {
+            window.dispatchEvent(new CustomEvent('vp-history-change', { detail: { source: 'replaceState' } }));
+          }, 0);
           return result;
         };
+        history.replaceState.__vpPatched = true;
       }
       window.addEventListener('popstate', function() { handleRouteChange('popstate'); });
       window.addEventListener('hashchange', function() { handleRouteChange('hashchange'); });
