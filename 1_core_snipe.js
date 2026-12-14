@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.6.4 Step 4 Premium（頂級會員戰情室＋背景通知＋0.2 秒尾刀）
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.4-step4.4
+// @version      6.6.5-step5
 // @description  Step 1 穩定骨架上恢復 v6.3 核心：登入跳轉 watchdog、完整 VP_CORE 橋接、openBidModal、主控台直出、背景監控、0.2 秒尾刀與原生通知
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
@@ -18,8 +18,8 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    var VERSION = '6.6.4-step4.4';
-    var BUILD = '2026-12-15-step4.4-premium';
+    var VERSION = '6.6.5-step5';
+    var BUILD = '2026-12-15-step5-anti-sniper';
     var existingState = window.__VP_CORE_STATE__;
     if (existingState && existingState.version === VERSION && typeof existingState.ensureMounted === 'function') {
       existingState.injectionCount = (existingState.injectionCount || 1) + 1;
@@ -160,7 +160,8 @@
       autoPatrol: ls.getItem('vp_patrol') !== '0',
       bgMonitor: ls.getItem('vp_bg_monitor') !== '0',
       newListingNotify: ls.getItem('vp_new_listing_notify') !== '0',
-      newListingKeywords: ls.getItem('vp_new_listing_keywords') || ''
+      newListingKeywords: ls.getItem('vp_new_listing_keywords') || '',
+      antiSniper: ls.getItem('vp_anti_sniper') !== '0'
     };
 
     function saveCfg() {
@@ -178,6 +179,7 @@
       ls.setItem('vp_bg_monitor', cfg.bgMonitor ? '1' : '0');
       ls.setItem('vp_new_listing_notify', cfg.newListingNotify ? '1' : '0');
       ls.setItem('vp_new_listing_keywords', cfg.newListingKeywords || '');
+      ls.setItem('vp_anti_sniper', cfg.antiSniper ? '1' : '0');
     }
 
     var wl = {};
@@ -271,7 +273,7 @@
       emit('intelChange', 'feed');
     }
 
-    function recordBidderAct(who, price, cardNm, isWin, isSnipe, auctionId) {
+    function recordBidderAct(who, price, cardNm, isWin, isSnipe, auctionId, snipeSec, increment) {
       var w = cleanWho(who);
       if (!w || (cfg.u && w.toLowerCase().indexOf(cfg.u.toLowerCase()) !== -1)) return;
       var key = w.toLowerCase();
@@ -286,7 +288,17 @@
       } else if (!isWin) {
         b.bids++;
       }
-      if (isSnipe) b.snipes++;
+      if (isSnipe) {
+        b.snipes++;
+        if (typeof snipeSec === 'number' && snipeSec >= 0 && snipeSec <= 10) {
+          b.lastSnipeSec = snipeSec;
+          b.avgSnipeSec = b.avgSnipeSec === undefined ? snipeSec : Math.round(((b.avgSnipeSec * (b.snipes - 1)) + snipeSec) / b.snipes * 10) / 10;
+        }
+        if (increment > 0) {
+          b.lastIncrement = increment;
+          b.avgIncrement = b.avgIncrement === undefined ? increment : Math.round(((b.avgIncrement * (b.snipes - 1)) + increment) / b.snipes);
+        }
+      }
       intelDB.bidders[key] = b;
       saveIntelLazy();
       emit('intelChange', 'rival');
@@ -297,6 +309,16 @@
       if (!w) return false;
       var b = intelDB.bidders[w.toLowerCase()];
       return Boolean(b && b.snipes > 0);
+    }
+
+    function rivalRisk(who) {
+      var w = cleanWho(who);
+      if (!w) return { score: 0, level: '低', bidder: null };
+      var b = intelDB.bidders[w.toLowerCase()] || null;
+      if (!b) return { score: 0, level: '低', bidder: null };
+      var score = Math.min(100, (b.snipes || 0) * 24 + (b.wins || 0) * 4 + Math.min(16, b.bids || 0));
+      var level = score >= 72 ? '極高' : (score >= 44 ? '高' : (score >= 20 ? '中' : '低'));
+      return { score: score, level: level, bidder: b };
     }
 
     var badImgs = {}, cdnBases = {}, imgPrefixes = {};
@@ -1506,6 +1528,34 @@
         }
       };
 
+      var antiCard = d.createElement('div');
+      antiCard.className = 'vp-premium-card';
+      var topRivals = Object.keys(intelDB.bidders || {}).map(function(k) { return intelDB.bidders[k]; })
+        .filter(function(b) { return b && (b.snipes || 0) > 0; })
+        .sort(function(a, b) { return (b.snipes || 0) - (a.snipes || 0); })
+        .slice(0, 5);
+      antiCard.innerHTML =
+        '<div class="vp-premium-title">🛡️ 反尾刀雷達</div>' +
+        '<div class="vp-premium-sub">依對手壓秒次數、得標與出價紀錄計算風險；高風險時自動隨機調整尾刀時間與加價幅度，仍嚴格不超過你的頂標。</div>' +
+        (topRivals.length
+          ? '<div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">' + topRivals.map(function(b) {
+              var r = rivalRisk(b.name);
+              return '<div style="display:flex;justify-content:space-between;gap:8px;background:rgba(5,10,22,.58);border:1px solid rgba(148,163,184,.16);border-radius:10px;padding:8px 10px;font-size:11.5px;">' +
+                '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + b.name + '</span>' +
+                '<b style="color:' + (r.score >= 72 ? '#fb7185' : (r.score >= 44 ? '#fbbf24' : '#86efac')) + ';">風險' + r.level + ' ' + r.score + ' · 壓秒' + (b.snipes || 0) + '次</b></div>';
+            }).join('') + '</div>'
+          : '<div class="vp-premium-sub" style="margin-top:10px;">目前尚無足夠壓秒對手資料，系統會在競標過程中自動學習。</div>');
+      var bAntiSniper = d.createElement('button');
+      bAntiSniper.className = 'vp-btn ' + (cfg.antiSniper ? 'vp-btn-green' : 'vp-btn-slate');
+      bAntiSniper.style.padding = '11px';
+      bAntiSniper.textContent = cfg.antiSniper ? '🛡️ 反尾刀自適應出價：開啟中' : '🛡️ 反尾刀自適應出價：已關閉';
+      bAntiSniper.onclick = function() {
+        cfg.antiSniper = !cfg.antiSniper;
+        saveCfg();
+        renderCfgTab(sec);
+        showToast(cfg.antiSniper ? '🛡️ 已開啟反尾刀雷達' : '🛡️ 已關閉反尾刀雷達', '#2563eb');
+      };
+
       var bPremiumTestNotify = d.createElement('button');
       bPremiumTestNotify.className = 'vp-btn vp-btn-gold';
       bPremiumTestNotify.style.padding = '11px';
@@ -1514,7 +1564,7 @@
         notifyNative('🔔 PRO Premium 測試通知', '背景通知通道正常，鎖屏提醒已啟用。', true);
         showToast('🔔 已發送測試通知');
       };
-      wrap.append(premiumCard, bBgMonitor, bNewListing, bPremiumTestNotify, keywordBox, bBattery, bBackup, basicDiv, bSave, guardBox, bHuman, bQuiet, bSkipSign, bSkipWon, bReloadAll, bTestBg);
+      wrap.append(premiumCard, antiCard, bAntiSniper, bBgMonitor, bNewListing, bPremiumTestNotify, keywordBox, bBattery, bBackup, basicDiv, bSave, guardBox, bHuman, bQuiet, bSkipSign, bSkipWon, bReloadAll, bTestBg);
       wrap.appendChild(bTestVibeNow);
       wrap.appendChild(bTestVibeBg);
 
@@ -2714,7 +2764,7 @@
             o.reactDelay = 230 + Math.floor(Math.random() * 151);
             if (!ed && who !== '尚無出價') {
               var sniped = (!isMe && sec <= 5);
-              recordBidderAct(who, p, item.nm, false, sniped, k);
+              recordBidderAct(who, p, item.nm, false, sniped, k, sec, p - prevP);
               pushIntelFeed(
                 sniped ? 'SNIPE' : (isMe ? 'MY' : 'BID'),
                 (sniped ? '⚡壓秒偷襲！' : '📈出價異動：') + item.nm.slice(0, 12) + ' 升至 $' + fmtNum(p) + ' (+' + (p - prevP) + ' · ' + who + '｜剩' + cd + ')',
@@ -2727,7 +2777,13 @@
           }
         }
 
-        var nextBid = Math.min(p + o.r, item.m), addAmt = nextBid - p;
+        var riskNow = (!isMe && cfg.antiSniper) ? rivalRisk(who) : { score: 0, level: '低', bidder: null };
+        if (!o.antiExtra && sec <= 15 && riskNow.score >= 44) {
+          o.antiExtra = riskNow.score >= 72
+            ? 61 + Math.floor(Math.random() * 90)
+            : 11 + Math.floor(Math.random() * 50);
+        }
+        var nextBid = Math.min(p + o.r + (o.antiExtra || 0), item.m), addAmt = nextBid - p;
         var borderCol = '#f59e0b', badgeBg = '#f59e0b', badgeCol = '#000', statusTxt = '';
 
         if (ed) {
@@ -2765,7 +2821,13 @@
           var wg = o.needSlot ? evalWaveGuard(k, sec) : { blocked: false, slotIdx: 0, peersCnt: 1 };
 
           var effHd = wg.slotIdx === 0 ? o.hd : (wg.slotIdx === 1 ? Math.min(760, o.hd + 340) : Math.min(890, o.hd + 590));
-          var effTd = wg.slotIdx === 0 ? o.td : (wg.slotIdx === 1 ? Math.min(860, o.td + 40) : Math.min(900, o.td + 80));
+          if (!o.adaptiveTd && cfg.antiSniper && riskNow.score >= 44) {
+              o.adaptiveTd = riskNow.score >= 72
+                ? 700 + Math.floor(Math.random() * 121)
+                : 740 + Math.floor(Math.random() * 101);
+            }
+            var baseTd = o.adaptiveTd || o.td;
+            var effTd = wg.slotIdx === 0 ? baseTd : (wg.slotIdx === 1 ? Math.min(860, baseTd + 40) : Math.min(900, baseTd + 80));
           var hs = ((2000 - effHd) / 1000).toFixed(2);
           var ts = ((1000 - effTd) / 1000).toFixed(2);
 
@@ -2833,7 +2895,7 @@
           }
         }
 
-        var sniperWarn = (!isMe && isSniperWho(who)) ? ' ⚠️壓秒客' : '';
+        var sniperWarn = (!isMe && riskNow.score > 0) ? (' 🛡️反尾刀風險' + riskNow.level + ' ' + riskNow.score) : '';
         var ck = [p, who, sniperWarn, cd, item.m, nextBid, statusTxt, isAuto, isPrio].join('|');
         if (o.cacheKey !== ck) {
           o.cacheKey = ck;
@@ -2871,7 +2933,7 @@
         var it = intelDB.items[k];
         return it && it.ended && cleanWho(it.who);
       }).length;
-      var barTxt = urgentAlert || ('⚡ PRO v6.6.4 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
+      var barTxt = urgentAlert || ('⚡ PRO v6.6.5 ｜ 搶標 ' + activeCnt + ' 張' + (minCdStr ? (' ｜ 最近: ' + minCdStr) : ' ｜ 實價庫 ' + soldTotal + ' 筆'));
       if (barLeft.textContent !== barTxt) barLeft.textContent = barTxt;
 
       syncNativeWatchlist();
@@ -2916,6 +2978,7 @@
       recordBidderAct: recordBidderAct,
       pushIntelFeed: pushIntelFeed,
       isSniperWho: isSniperWho,
+      rivalRisk: rivalRisk,
       calcPriceStats: calcPriceStats,
       saveIntelLazy: saveIntelLazy,
       showToast: showToast,
@@ -2958,7 +3021,7 @@
 
     window.VP_SHOW = function() { setMini(!isMini); };
 
-    barLeft.textContent = '⚡ PRO v6.6.4 啟動中...';
+    barLeft.textContent = '⚡ PRO v6.6.5 啟動中...';
     vpRunModule('sync-workers-init', syncWorkers);
     vpRunModule('sleeper-poll-init', function() { pollActiveApiForSleepers(true); });
     switchTab('watch');
