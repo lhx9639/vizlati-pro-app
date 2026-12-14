@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CARDSVIZLATI PRO 模組1：核心搶標戰情室 v6.6.4 Step 4 Premium（頂級會員戰情室＋背景通知＋0.2 秒尾刀）
 // @namespace    https://cards.vizlati.com/
-// @version      6.6.5-step5
+// @version      6.6.5-step5.1
 // @description  Step 1 穩定骨架上恢復 v6.3 核心：登入跳轉 watchdog、完整 VP_CORE 橋接、openBidModal、主控台直出、背景監控、0.2 秒尾刀與原生通知
 // @match        https://cards.vizlati.com/*
 // @run-at       document-end
@@ -18,8 +18,8 @@
       document.addEventListener('DOMContentLoaded', VP_CORE_BOOT, { once: true });
       return;
     }
-    var VERSION = '6.6.5-step5';
-    var BUILD = '2026-12-15-step5-anti-sniper';
+    var VERSION = '6.6.5-step5.1';
+    var BUILD = '2026-12-15-step5.1-anti-sniper';
     var existingState = window.__VP_CORE_STATE__;
     if (existingState && existingState.version === VERSION && typeof existingState.ensureMounted === 'function') {
       existingState.injectionCount = (existingState.injectionCount || 1) + 1;
@@ -659,8 +659,8 @@
       '.vp-premium-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.vp-premium-kpi{background:rgba(5,10,22,.58);border:1px solid rgba(148,163,184,.16);border-radius:12px;padding:9px 10px}' +
       '.vp-premium-kpi b{display:block;font-size:14px;color:#fde68a;margin-top:2px}.vp-premium-kpi span{font-size:10.5px;color:#94a3b8;font-weight:700}' +
       '#vp-fd-root{position:static!important;filter:none!important;transform:none!important}' +
-      '#vp-fd-root>button{bottom:calc(84px + env(safe-area-inset-bottom,0px))!important;z-index:2147483645!important;min-height:42px!important;padding:10px 14px!important}' +
-      '#vp-fd-root>div{bottom:calc(134px + env(safe-area-inset-bottom,0px))!important;z-index:2147483645!important}' +
+      '#vp-fd-root>button{bottom:calc(84px + env(safe-area-inset-bottom,0px))!important;z-index:2147483640!important;min-height:42px!important;padding:10px 14px!important}' +
+      '#vp-fd-root>div{bottom:calc(134px + env(safe-area-inset-bottom,0px))!important;z-index:2147483640!important}' +
       '@media (max-width:380px){.vp-tab{font-size:10.5px;padding-left:1px;padding-right:1px}.vp-bar-left{font-size:11.5px}.vp-body{padding-left:8px;padding-right:8px}}' +
       /* Step 4.2：Gemini 頂級會員細節 */
       '.vp-root,.vp-root *{font-variant-numeric:tabular-nums}' +
@@ -2828,6 +2828,7 @@
             }
             var baseTd = o.adaptiveTd || o.td;
             var effTd = wg.slotIdx === 0 ? baseTd : (wg.slotIdx === 1 ? Math.min(860, baseTd + 40) : Math.min(900, baseTd + 80));
+            if (o.adaptiveTd) effTd = Math.max(650, Math.min(820, effTd));
           var hs = ((2000 - effHd) / 1000).toFixed(2);
           var ts = ((1000 - effTd) / 1000).toFixed(2);
 
@@ -2895,7 +2896,7 @@
           }
         }
 
-        var sniperWarn = (!isMe && riskNow.score > 0) ? (' 🛡️反尾刀風險' + riskNow.level + ' ' + riskNow.score) : '';
+        var sniperWarn = (!isMe && riskNow.score > 0) ? (' 🛡️反尾刀中·風險' + riskNow.level + ' ' + riskNow.score) : '';
         var ck = [p, who, sniperWarn, cd, item.m, nextBid, statusTxt, isAuto, isPrio].join('|');
         if (o.cacheKey !== ck) {
           o.cacheKey = ck;
