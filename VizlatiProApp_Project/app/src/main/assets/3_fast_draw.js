@@ -133,12 +133,13 @@
     // 雙通道即時橋接：寫入 localStorage 並派發 CustomEvent 給模組4（折價券與抽卡紀錄庫）
     function emitDrawnCards(rawNodes) {
       if (!rawNodes || !rawNodes.length) return;
-      var detailStr = JSON.stringify(rawNodes);
+      var nonce = Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+      var payload = { ts: Date.now(), nonce: nonce, cards: rawNodes };
       try {
-        ls.setItem(BRIDGE_KEY, JSON.stringify({ ts: Date.now(), nonce: Math.random(), cards: rawNodes }));
+        ls.setItem(BRIDGE_KEY, JSON.stringify(payload));
       } catch (e) {}
       try {
-        window.dispatchEvent(new CustomEvent('vp-fd-drawn', { detail: detailStr }));
+        window.dispatchEvent(new CustomEvent('vp-fd-drawn', { detail: JSON.stringify(payload) }));
       } catch (e) {}
     }
 

@@ -655,6 +655,22 @@
       };
     }
 
+    (function cleanupDuplicatedLiveDraws() {
+      try {
+        if (ls.getItem('vp_fd_dedupe_v1') === '1') return;
+        var seen = {};
+        var before = db.gachaList.length;
+        db.gachaList = db.gachaList.filter(function(c) {
+          if (!c || String(c.id || '').indexOf('live_') !== 0) return true;
+          var key = [c.nm || '', c.rarity || '', c.cType || '', c.gotAt || ''].join('|');
+          seen[key] = (seen[key] || 0) + 1;
+          return seen[key] % 2 === 1;
+        });
+        ls.setItem('vp_fd_dedupe_v1', '1');
+        if (db.gachaList.length !== before) saveDB();
+      } catch (e) {}
+    })();
+
     function ingestRealtimeCards(rawNodes) {
       if (!Array.isArray(rawNodes) || !rawNodes.length) return;
       var added = 0;
@@ -686,8 +702,24 @@
       }
     }
 
+    var processedDrawNonces = {};
+    function ingestDrawPayload(payload) {
+      if (Array.isArray(payload)) {
+        ingestRealtimeCards(payload);
+        return;
+      }
+      if (!payload || !Array.isArray(payload.cards)) return;
+      var nonce = String(payload.nonce || '');
+      if (nonce) {
+        if (processedDrawNonces[nonce] || nonce === lastBridgeNonce) return;
+        processedDrawNonces[nonce] = Date.now();
+        lastBridgeNonce = nonce;
+      }
+      ingestRealtimeCards(payload.cards);
+    }
+
     window.addEventListener('vp-fd-drawn', function(ev) {
-      try { ingestRealtimeCards(JSON.parse(ev.detail || '[]')); } catch (e) {}
+      try { ingestDrawPayload(JSON.parse(ev.detail || '[]')); } catch (e) {}
     });
 
     window.addEventListener('vp-fd-sync-now', function() {
@@ -700,8 +732,7 @@
         if (rawBr) {
           var br = JSON.parse(rawBr);
           if (br && br.nonce && br.nonce !== lastBridgeNonce && (Date.now() - (br.ts || 0) < 30000)) {
-            lastBridgeNonce = br.nonce;
-            ingestRealtimeCards(br.cards || []);
+            ingestDrawPayload(br);
           }
         }
         var pingTs = Number(ls.getItem('vp_fd_sync_ping') || 0);
