@@ -379,9 +379,12 @@
       };
     }
 
+    var snkrdunkCache = {};
     function fetchSnkrdunkAvg(query) {
       var q = String(query || '').trim();
       if (!q) return Promise.resolve(null);
+      var cached = snkrdunkCache[q.toLowerCase()];
+      if (cached && Date.now() - cached.ts < 20 * 60 * 1000) return Promise.resolve(cached.data);
       var url = 'https://snkrdunk.com/search?keyword=' + encodeURIComponent(q);
       return fetch(url, { credentials: 'omit', cache: 'no-store' })
         .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
@@ -397,11 +400,13 @@
           var trim = prices.length >= 8 ? prices.slice(Math.floor(prices.length * 0.15), Math.ceil(prices.length * 0.85)) : prices;
           var avgJpy = Math.round(trim.reduce(function(a, b) { return a + b; }, 0) / trim.length);
           var jpyTwd = parseFloat(ls.getItem('vp_jpy_twd') || '0.21') || 0.21;
-          return {
+          var result = {
             source: 'SNKRDUNK', count: trim.length, avgJpy: avgJpy,
-            avgTwd: Math.round(avgJpy * jpyTwd),
+            avgTwd: Math.round(avgJpy * jpyTwd), jpyTwd: jpyTwd,
             minJpy: trim[0], maxJpy: trim[trim.length - 1], url: url
           };
+          snkrdunkCache[q.toLowerCase()] = { ts: Date.now(), data: result };
+          return result;
         });
     }
 
@@ -1471,16 +1476,16 @@
       };
     }
 
-    var dailyRoutineBusy = false;
+    var dailyRoutineBusy = 0;
     function runDailyRoutine() {
-      if (dailyRoutineBusy) return Promise.resolve(null);
-      dailyRoutineBusy = true;
+      if (dailyRoutineBusy && Date.now() - dailyRoutineBusy < 45000) return Promise.resolve(null);
+      dailyRoutineBusy = Date.now();
       showToast('👑 VVVIP 每日管家執行中…', '#b45309');
       return directDailyCheckin()
         .catch(function() { return null; })
         .then(function() { return autoShareWin(true); })
         .then(function() {
-          dailyRoutineBusy = false;
+          dailyRoutineBusy = 0;
           showToast('👑 每日管家完成：簽到已處理，分享依得標配額檢查', '#059669');
         });
     }

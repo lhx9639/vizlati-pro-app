@@ -1105,12 +1105,12 @@
               snkrBox.style.cssText = 'background:#111827;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin-bottom:8px;font-size:11.5px;color:#fde68a;';
               snkrBox.textContent = '👟 正在讀取 SNKRDUNK 鞋店成交/掛牌均價…';
               resWrap.appendChild(snkrBox);
-              C.fetchSnkrdunkAvg(intelKw).then(function(sn) {
+              var snkrReqId = (window.__vpSnkrReqId = (window.__vpSnkrReqId || 0) + 1); C.fetchSnkrdunkAvg(intelKw).then(function(sn) { if (snkrReqId !== window.__vpSnkrReqId) return;
                 if (!sn) { snkrBox.textContent = '👟 SNKRDUNK 查無可用價格，請點下方連結人工核對圖片與數量。'; return; }
                 snkrBox.innerHTML = '👟 SNKRDUNK 鞋店均價：<b>NT$' + C.fmtNum(sn.avgTwd) + '</b>（¥' + C.fmtNum(sn.avgJpy) + ' · 樣本 ' + sn.count + ' · ¥' + C.fmtNum(sn.minJpy) + '～¥' + C.fmtNum(sn.maxJpy) + '）<br><span style="color:#94a3b8;">已取代平台結標均價作為主要參考；下單前仍須核對圖片卡名與盒數。</span>';
                 var avgEl = statBar.querySelectorAll('.vp-mval')[1];
                 if (avgEl) avgEl.textContent = 'NT$' + C.fmtNum(sn.avgTwd);
-              }).catch(function() {
+              }).catch(function() { if (snkrReqId !== window.__vpSnkrReqId) return;
                 snkrBox.textContent = '👟 SNKRDUNK 直接讀取受瀏覽器跨站限制，請點下方 SNKRDUNK 連結核對；目前先顯示平台單盒均價。';
               });
             }
@@ -1141,7 +1141,7 @@
             var groups = {};
             st.list.forEach(function(it) {
               if (!C.cleanWho(it.who)) return;
-              var key = String(it.nm || '').replace(/PSA\s*10/gi, '').replace(/\s+/g, ' ').trim();
+              var key = String(it.nm || '').replace(/\s+/g, ' ').trim();
               if (!groups[key]) groups[key] = [];
               groups[key].push(it.unitP || it.p);
             });
