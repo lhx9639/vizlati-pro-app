@@ -1087,9 +1087,9 @@
 
             var statBar = d.createElement('div'); statBar.className = 'vp-statbar';
             statBar.innerHTML =
-              '<div>真實成交樣本<div class="vp-mval" style="color:#4ade80;">' + st.count + ' 筆</div></div>' +
-              '<div>鞋店單盒均價<div class="vp-mval">NT$' + C.fmtNum(st.avg) + '</div></div>' +
-              '<div>單盒最低 ~ 最高<div class="vp-mval" style="font-size:11px;color:#38bdf8;">$' + C.fmtNum(st.min) + ' ~ $' + C.fmtNum(st.max) + '</div></div>';
+              '<div>平台平均成交價<div class="vp-mval" style="color:#4ade80;">NT$' + C.fmtNum(st.avg) + '</div></div>' +
+              '<div>鞋店平均成交價<div class="vp-mval" id="vp-snkr-avg">讀取中…</div></div>' +
+              '<div>平台單盒最低 ~ 最高<div class="vp-mval" style="font-size:11px;color:#38bdf8;">$' + C.fmtNum(st.min) + ' ~ $' + C.fmtNum(st.max) + '</div></div>';
             var genericQuery = !intelKw || /^(PSA\s*10|PSA10|全部)$/i.test(intelKw.trim());
             if (genericQuery) {
               var labels = statBar.querySelectorAll('div');
@@ -1107,8 +1107,8 @@
               resWrap.appendChild(snkrBox);
               var snkrReqId = (window.__vpSnkrReqId = (window.__vpSnkrReqId || 0) + 1); C.fetchSnkrdunkAvg(intelKw).then(function(sn) { if (snkrReqId !== window.__vpSnkrReqId) return;
                 if (!sn) { snkrBox.textContent = '👟 SNKRDUNK 查無可用價格，請點下方連結人工核對圖片與數量。'; return; }
-                snkrBox.innerHTML = '👟 SNKRDUNK 鞋店均價：<b>NT$' + C.fmtNum(sn.avgTwd) + '</b>（¥' + C.fmtNum(sn.avgJpy) + ' · 樣本 ' + sn.count + ' · ¥' + C.fmtNum(sn.minJpy) + '～¥' + C.fmtNum(sn.maxJpy) + '）<br><span style="color:#94a3b8;">已取代平台結標均價作為主要參考；下單前仍須核對圖片卡名與盒數。</span>';
-                var avgEl = statBar.querySelectorAll('.vp-mval')[1];
+                snkrBox.innerHTML = '👟 SNKRDUNK 鞋店均價：<b>NT$' + C.fmtNum(sn.avgTwd) + '</b>（¥' + C.fmtNum(sn.avgJpy) + ' · 樣本 ' + sn.count + ' · ¥' + C.fmtNum(sn.minJpy) + '～¥' + C.fmtNum(sn.maxJpy) + '）<br><span style="color:#94a3b8;">與平台平均成交價分開顯示；鞋店以英文／日文關鍵字查詢，下單前仍須核對圖片卡名與盒數。</span>';
+                var avgEl = statBar.querySelector('#vp-snkr-avg');
                 if (avgEl) avgEl.textContent = 'NT$' + C.fmtNum(sn.avgTwd);
               }).catch(function() { if (snkrReqId !== window.__vpSnkrReqId) return;
                 snkrBox.textContent = '👟 SNKRDUNK 直接讀取受瀏覽器跨站限制，請點下方 SNKRDUNK 連結核對；目前先顯示平台單盒均價。';
@@ -1147,7 +1147,7 @@
             });
             Object.keys(groups).filter(function(k) { return groups[k].length >= 2; }).slice(0, 20).forEach(function(k) {
               var arr = groups[k].slice().sort(function(a, b) { return a - b; });
-              var med = arr[Math.floor(arr.length / 2)];
+              var med = arr[Math.floor(arr.length / 2)]; arr = arr.filter(function(v) { return v >= med / 5 && v <= med * 5; });
               var grow = d.createElement('div');
               grow.style.cssText = 'background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px;margin-bottom:6px;font-size:11.5px;color:#e2e8f0;';
               grow.innerHTML = '🃏 同卡行情：<b>' + k + '</b><br>樣本 ' + arr.length + ' 筆 · 中位 NT$' + C.fmtNum(med) + ' · NT$' + C.fmtNum(arr[0]) + '～NT$' + C.fmtNum(arr[arr.length - 1]);

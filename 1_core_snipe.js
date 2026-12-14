@@ -380,8 +380,20 @@
     }
 
     var snkrdunkCache = {};
-    function fetchSnkrdunkAvg(query) {
+    function translateSnkrdunkQuery(query) {
       var q = String(query || '').trim();
+      var map = [
+        [/30週年/g, '30th Anniversary ポケモン 30周年'], [/寶可夢/g, 'Pokemon ポケモン'],
+        [/噴火龍/g, 'Charizard リザードン'], [/皮卡丘/g, 'Pikachu ピカチュウ'],
+        [/耿鬼/g, 'Gengar ゲンガー'], [/暴鯉龍/g, 'Gyarados ギャラドス'],
+        [/超級進化/g, 'Mega Evolution メガ進化'], [/原盒原膜|原盒/g, 'Booster Box'],
+        [/日版/g, 'Japanese'], [/繁中/g, 'Chinese'], [/一盒|三盒|盒/g, 'Box']
+      ];
+      map.forEach(function(pair) { q = q.replace(pair[0], pair[1]); });
+      return q;
+    }
+    function fetchSnkrdunkAvg(query) {
+      var q = translateSnkrdunkQuery(query);
       if (!q) return Promise.resolve(null);
       var cached = snkrdunkCache[q.toLowerCase()];
       if (cached && Date.now() - cached.ts < 20 * 60 * 1000) return Promise.resolve(cached.data);
@@ -457,6 +469,9 @@
         if (tokens.length === 0) return null;
         var keyTok = tokens[0].toLowerCase();
         matched = allEnded.filter(function(x) { return (x.nm || '').toLowerCase().indexOf(keyTok) !== -1; });
+      }
+      if (/30週年|原盒|一盒|三盒|盒/.test(q) && !/皮卡丘|編號|一組|卡組/.test(q)) {
+        matched = matched.filter(function(x) { return !/編號\s*1\s*[-~～]\s*30|皮卡丘編號|一組/.test(x.nm || ''); });
       }
       matched.sort(function(a, b) { return (Number(b.id) || 0) - (Number(a.id) || 0); });
 
