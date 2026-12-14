@@ -1080,13 +1080,8 @@
       setMini(false);
       switchTab(activeTab);
     setTimeout(function() {
-      try {
-        var today = new Date().toISOString().slice(0, 10);
-        if (cfg.autoShareWin && ls.getItem('vp_auto_share_date') !== today) {
-          ls.setItem('vp_auto_share_date', today);
-          autoShareWin(false);
-        }
-      } catch (e) {}
+      // 分享不是每日任務：只有得標產生配額時才分享，每筆得標只處理一次。
+      if (cfg.autoShareWin) autoShareWin(false);
     }, 3500);
       syncWorkers();
       if (workers[tid] && watchList.firstChild) {
@@ -1416,7 +1411,7 @@
         .catch(function() { return null; })
         .then(function() { return autoShareWin(true); })
         .then(function() {
-          showToast('👑 每日管家完成：簽到與分享已處理', '#059669');
+          showToast('👑 每日管家完成：簽到已處理，分享依得標配額檢查', '#059669');
         });
     }
 
@@ -1438,12 +1433,12 @@
           '<div class="vp-premium-kpi"><span>系統健康</span><b>' + healthScore + ' / 100</b></div>' +
           '<div class="vp-premium-kpi"><span>最高風險對手</span><b>' + (topRival ? topRival.name : '尚無資料') + '</b></div>' +
           '<div class="vp-premium-kpi"><span>反尾刀</span><b>' + (cfg.antiSniper ? '● 守護中' : '○ 已關閉') + '</b></div>' +
-          '<div class="vp-premium-kpi"><span>每日管家</span><b>簽到＋分享</b></div>' +
+           '<div class="vp-premium-kpi"><span>每日管家</span><b>簽到＋得標分享</b></div>' +
         '</div>';
       var bDailyRoutine = d.createElement('button');
       bDailyRoutine.className = 'vp-btn vp-btn-gold';
       bDailyRoutine.style.cssText = 'padding:13px;font-size:13px;width:100%;margin-top:10px;';
-      bDailyRoutine.textContent = '👑 一鍵每日管家：簽到＋自動分享';
+      bDailyRoutine.textContent = '👑 一鍵每日管家：簽到＋檢查得標分享';
       bDailyRoutine.onclick = function() { runDailyRoutine(); };
       vvvipCard.appendChild(bDailyRoutine);
 
@@ -1732,7 +1727,7 @@
       var bAutoShareToggle = d.createElement('button');
       bAutoShareToggle.className = 'vp-btn ' + (cfg.autoShareWin ? 'vp-btn-green' : 'vp-btn-slate');
       bAutoShareToggle.style.padding = '11px';
-      bAutoShareToggle.textContent = cfg.autoShareWin ? '📝 每日自動分享心得：開啟中' : '📝 每日自動分享心得：已關閉';
+      bAutoShareToggle.textContent = cfg.autoShareWin ? '📝 得標後自動分享心得：開啟中' : '📝 得標後自動分享心得：已關閉';
       bAutoShareToggle.onclick = function() { cfg.autoShareWin = !cfg.autoShareWin; saveCfg(); renderCfgTab(sec); };
 
       var bPremiumTestNotify = d.createElement('button');
