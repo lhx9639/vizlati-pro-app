@@ -5,6 +5,8 @@
 // @description  CARDSVIZLATI PRO 戰情室 Windows 版
 // @match        https://cards.vizlati.com/*
 // @grant        none
+// @updateURL    https://raw.githubusercontent.com/lhx9639/vizlati-pro-app/main/windows/CARDSVIZLATI_PRO.user.js
+// @downloadURL  https://raw.githubusercontent.com/lhx9639/vizlati-pro-app/main/windows/CARDSVIZLATI_PRO.user.js
 // @run-at       document-idle
 // ==/UserScript==
 
