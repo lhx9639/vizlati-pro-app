@@ -207,7 +207,7 @@ class SnipeForegroundService : Service() {
         }
         polling = true
         pollExecutor.execute {
-            var nextDelayMs = 15_000L
+            var nextDelayMs = 5 * 60 * 60 * 1000L
             try {
                 val items = fetchActiveAuctions()
                 lastCheckMs = System.currentTimeMillis()
@@ -225,7 +225,8 @@ class SnipeForegroundService : Service() {
                 nextDelayMs = when {
                     remSec <= 120L -> 5_000L
                     remSec <= 600L -> 10_000L
-                    else -> 15_000L
+                    config.watched.isNotEmpty() -> 15_000L
+                    else -> 5 * 60 * 60 * 1000L
                 }
                 updateWifiLock(remSec <= 600L || jsActiveCount > 0)
             } catch (e: Exception) {
@@ -542,7 +543,7 @@ class SnipeForegroundService : Service() {
                 body = if (lastError.isNotBlank()) {
                     "連線重試中：$lastError · 最近檢查 $lastCheck"
                 } else {
-                    "每 15 秒檢查 · 進行中 $lastActiveCount 件 · 最近檢查 $lastCheck"
+                    "新品每 5 小時檢查 · 無新品不通知 · 進行中 $lastActiveCount 件"
                 }
             }
             jsStatusText.isNotBlank() -> {
