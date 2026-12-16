@@ -243,9 +243,15 @@ class SnipeForegroundService : Service() {
                 }
             } finally {
                 polling = false
-                mainHandler.post { updateOngoingNotification() }
-                mainHandler.removeCallbacks(pollRunnable)
-                mainHandler.postDelayed(pollRunnable, nextDelayMs)
+                if (config.watched.isEmpty() && jsActiveCount <= 0) {
+                    // 無關注競標：檢查完就移除常駐通知，5 小時後再喚醒；有新品才發通知。
+                    scheduleBackgroundCheck(this@SnipeForegroundService)
+                    mainHandler.post { stopMonitor() }
+                } else {
+                    mainHandler.post { updateOngoingNotification() }
+                    mainHandler.removeCallbacks(pollRunnable)
+                    mainHandler.postDelayed(pollRunnable, nextDelayMs)
+                }
             }
         }
     }
@@ -767,7 +773,7 @@ class SnipeForegroundService : Service() {
                     intent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
-                val triggerAt = System.currentTimeMillis() + 60_000L
+                val triggerAt = System.currentTimeMillis() + 5 * 60 * 60 * 1000L
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
             } catch (_: Exception) {}
         }
